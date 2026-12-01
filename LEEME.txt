@@ -1,0 +1,19 @@
+Arborea Studio Pro - division de treeGenerator.ts
+
+Contenido (rutas relativas a la raiz del proyecto):
+  src/engine/treeGenerator.ts        (reemplaza al actual: 4.517 -> 2.606 lineas)
+  src/engine/tree/treeHelpers.ts         PRNG, tallos, raices, constantes
+  src/engine/tree/botanicalShader.ts     attachBotanicalShader (GLSL, ~950 lineas)
+  src/engine/tree/botanicalMaterials.ts  buildBotanicalMaterials
+  src/engine/tree/palmBuilders.ts        raiz, corona, cuello y falda de palmeras
+
+Como aplicarlo:
+  1. Haz commit o copia de seguridad de tu carpeta actual.
+  2. Descomprime este zip en la raiz del proyecto, aceptando sobrescribir treeGenerator.ts.
+  3. Ejecuta: npx tsc --noEmit   y   npm run build
+  4. Abre la app y prueba varias especies (arboles, palmeras, hongos...).
+
+Para deshacer: git checkout src/engine/treeGenerator.ts && rm -r src/engine/tree
+
+Es independiente de los otros dos zips (composedElementGenerator y App).
+treeGenerator.ts sigue exportando generateProceduralTree y buildBotanicalMaterials igual que antes.

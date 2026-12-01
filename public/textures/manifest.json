@@ -1,0 +1,1814 @@
+{
+  "scots_pine": {
+    "scientificName": "Pinus sylvestris",
+    "bark": "/textures/bark/scots_pine.webp",
+    "foliage": "/textures/foliage/scots_pine.webp"
+  },
+  "giant_sequoia": {
+    "scientificName": "Sequoiadendron giganteum",
+    "bark": "/textures/bark/giant_sequoia.webp",
+    "foliage": "/textures/foliage/giant_sequoia.webp"
+  },
+  "norway_spruce": {
+    "scientificName": "Picea abies",
+    "bark": "/textures/bark/norway_spruce.webp",
+    "foliage": "/textures/foliage/norway_spruce.webp"
+  },
+  "cedar_of_lebanon": {
+    "scientificName": "Cedrus libani",
+    "bark": "/textures/bark/cedar_of_lebanon.webp",
+    "foliage": "/textures/foliage/cedar_of_lebanon.webp"
+  },
+  "mediterranean_cypress": {
+    "scientificName": "Cupressus sempervirens",
+    "bark": "/textures/bark/mediterranean_cypress.webp",
+    "foliage": "/textures/foliage/mediterranean_cypress.webp"
+  },
+  "english_oak_ancient": {
+    "scientificName": "Quercus robur",
+    "bark": "/textures/bark/english_oak_ancient.webp",
+    "foliage": "/textures/foliage/english_oak_ancient.webp"
+  },
+  "silver_birch": {
+    "scientificName": "Betula pendula",
+    "bark": null,
+    "foliage": "/textures/foliage/silver_birch.webp"
+  },
+  "weeping_willow": {
+    "scientificName": "Salix babylonica",
+    "bark": "/textures/bark/weeping_willow.webp",
+    "foliage": "/textures/foliage/weeping_willow.webp"
+  },
+  "european_beech_lichen": {
+    "scientificName": "Fagus sylvatica",
+    "bark": "/textures/bark/european_beech_lichen.webp",
+    "foliage": "/textures/foliage/european_beech_lichen.webp"
+  },
+  "european_ash_pinnate": {
+    "scientificName": "Fraxinus excelsior",
+    "bark": "/textures/bark/european_ash_pinnate.webp",
+    "foliage": "/textures/foliage/european_ash_pinnate.webp"
+  },
+  "ancient_mediterranean_olive": {
+    "scientificName": "Olea europaea",
+    "bark": "/textures/bark/ancient_mediterranean_olive.webp",
+    "foliage": "/textures/foliage/ancient_mediterranean_olive.webp"
+  },
+  "african_baobab_giant": {
+    "scientificName": "Adansonia digitata",
+    "bark": "/textures/bark/african_baobab_giant.webp",
+    "foliage": "/textures/foliage/african_baobab_giant.webp"
+  },
+  "rainbow_eucalyptus": {
+    "scientificName": "Eucalyptus deglupta",
+    "bark": "/textures/bark/rainbow_eucalyptus.webp",
+    "foliage": "/textures/foliage/rainbow_eucalyptus.webp"
+  },
+  "coconut_palm": {
+    "scientificName": "Cocos nucifera",
+    "bark": "/textures/bark/coconut_palm.webp",
+    "foliage": "/textures/foliage/coconut_palm.webp"
+  },
+  "ficus_moreton_bay": {
+    "scientificName": "Ficus macrophylla",
+    "bark": "/textures/bark/ficus_moreton_bay.webp",
+    "foliage": "/textures/foliage/ficus_moreton_bay.webp"
+  },
+  "banyan_tree": {
+    "scientificName": "Ficus benghalensis",
+    "bark": "/textures/bark/banyan_tree.webp",
+    "foliage": "/textures/foliage/banyan_tree.webp"
+  },
+  "oak_english": {
+    "name": "Roble Común Centenario",
+    "scientificName": "Quercus robur",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/oak_english.webp",
+    "foliage": "/textures/foliage/oak_english.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "CC0"
+  },
+  "volumetric_metaball_oak": {
+    "name": "Roble Volumétrico (Copa Metaballs)",
+    "scientificName": "Quercus × volumetric",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/volumetric_metaball_oak.webp",
+    "foliage": "/textures/foliage/volumetric_metaball_oak.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "aspen_quaking": {
+    "name": "Álamo Temblón (Quaking Aspen)",
+    "scientificName": "Populus tremuloides",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/aspen_quaking.webp",
+    "foliage": "/textures/foliage/aspen_quaking.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "maple_japanese": {
+    "name": "Arce Japonés Rojo (Japanese Maple)",
+    "scientificName": "Acer palmatum",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/maple_japanese.webp",
+    "foliage": "/textures/foliage/maple_japanese.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "maple_sugar": {
+    "name": "Arce Real / Azucarero (Sugar Maple)",
+    "scientificName": "Acer saccharum",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/maple_sugar.webp",
+    "foliage": "/textures/foliage/maple_sugar.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "beech_european": {
+    "name": "Haya Europea Satinada con Liquen",
+    "scientificName": "Fagus sylvatica",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/beech_european.webp",
+    "foliage": "/textures/foliage/beech_european.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "willow_weeping": {
+    "name": "Sauce Llorón (Weeping Willow)",
+    "scientificName": "Salix babylonica",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/willow_weeping.webp",
+    "foliage": "/textures/foliage/willow_weeping.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "ginkgo_biloba": {
+    "name": "Ginkgo Dorado (Maidenhair Tree)",
+    "scientificName": "Ginkgo biloba",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/ginkgo_biloba.webp",
+    "foliage": "/textures/foliage/ginkgo_biloba.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "olive_mediterranean": {
+    "name": "Olivo Milenario Retorcido",
+    "scientificName": "Olea europaea",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/olive_mediterranean.webp",
+    "foliage": "/textures/foliage/olive_mediterranean.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "acacia_umbrella_savanna": {
+    "name": "Acacia Paraguas de Sabana",
+    "scientificName": "Vachellia tortilis",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/acacia_umbrella_savanna.webp",
+    "foliage": "/textures/foliage/acacia_umbrella_savanna.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC0"
+  },
+  "eucalyptus_ghost_gum": {
+    "name": "Eucalipto Ghost Gum (Australian Gum)",
+    "scientificName": "Corymbia aparrerinja",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/eucalyptus_ghost_gum.webp",
+    "foliage": "/textures/foliage/eucalyptus_ghost_gum.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "bottle_tree_baobab_au": {
+    "name": "Árbol Botella Australiano (Queensland Bottle)",
+    "scientificName": "Brachychiton rupestris",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/bottle_tree_baobab_au.webp",
+    "foliage": "/textures/foliage/bottle_tree_baobab_au.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "sweetgum_scarlet_column": {
+    "name": "Liquidámbar Escarlata Columnar (Sweetgum)",
+    "scientificName": "Liquidambar styraciflua",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/sweetgum_scarlet_column.webp",
+    "foliage": "/textures/foliage/sweetgum_scarlet_column.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC0"
+  },
+  "white_poplar_avenue": {
+    "name": "Álamo Blanco Plateado (White Poplar)",
+    "scientificName": "Populus alba",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/white_poplar_avenue.webp",
+    "foliage": "/textures/foliage/white_poplar_avenue.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "boxwood_urban_hedge": {
+    "name": "Seto Urbano Recortado (Boxwood Hedge)",
+    "scientificName": "Buxus sempervirens",
+    "category": "Frondosos & Planifolios",
+    "bark": "/textures/bark/boxwood_urban_hedge.webp",
+    "foliage": "/textures/foliage/boxwood_urban_hedge.webp",
+    "barkLicense": "CC BY-SA 2.5",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "pine_scots": {
+    "name": "Pino Silvestre (Albar)",
+    "scientificName": "Pinus sylvestris",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/pine_scots.webp",
+    "foliage": "/textures/foliage/pine_scots.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "pine_stone": {
+    "name": "Pino Piñonero (Parasol)",
+    "scientificName": "Pinus pinea",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/pine_stone.webp",
+    "foliage": "/textures/foliage/pine_stone.webp",
+    "barkLicense": "CC BY-SA 3.0 au",
+    "foliageLicense": "Public domain"
+  },
+  "fir_silver": {
+    "name": "Abeto Blanco (Silver Fir)",
+    "scientificName": "Abies alba",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/fir_silver.webp",
+    "foliage": "/textures/foliage/fir_silver.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "Public domain"
+  },
+  "fir_nordmann": {
+    "name": "Abeto de Nordmann (Caucasian Fir)",
+    "scientificName": "Abies nordmanniana",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/fir_nordmann.webp",
+    "foliage": "/textures/foliage/fir_nordmann.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 2.5"
+  },
+  "spruce_norway": {
+    "name": "Abeto Rojo Alpino (Picea abies)",
+    "scientificName": "Picea abies",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/spruce_norway.webp",
+    "foliage": "/textures/foliage/spruce_norway.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "spruce_blue": {
+    "name": "Picea Azul de Colorado (Blue Spruce)",
+    "scientificName": "Picea pungens glauca",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/spruce_blue.webp",
+    "foliage": "/textures/foliage/spruce_blue.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "Public domain"
+  },
+  "cedar_lebanon": {
+    "name": "Cedro del Líbano Tabular",
+    "scientificName": "Cedrus libani",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/cedar_lebanon.webp",
+    "foliage": "/textures/foliage/cedar_lebanon.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY 4.0"
+  },
+  "cypress_italian": {
+    "name": "Ciprés Mediterráneo Columnar",
+    "scientificName": "Cupressus sempervirens",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/cypress_italian.webp",
+    "foliage": "/textures/foliage/cypress_italian.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "douglas_fir_north": {
+    "name": "Abeto de Douglas (Douglas Fir)",
+    "scientificName": "Pseudotsuga menziesii",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/douglas_fir_north.webp",
+    "foliage": "/textures/foliage/douglas_fir_north.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "larch_golden_autumn": {
+    "name": "Alerce Alpino Dorado",
+    "scientificName": "Larix decidua",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/larch_golden_autumn.webp",
+    "foliage": "/textures/foliage/larch_golden_autumn.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "ancient_gnarled_juniper": {
+    "name": "Sabina / Enebro Milenario Retorcido",
+    "scientificName": "Juniperus thurifera",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/ancient_gnarled_juniper.webp",
+    "foliage": "/textures/foliage/ancient_gnarled_juniper.webp",
+    "barkLicense": "CC BY-SA 2.0",
+    "foliageLicense": "Public domain"
+  },
+  "norfolk_island_pine": {
+    "name": "Araucaria de Norfolk (Norfolk Island Pine)",
+    "scientificName": "Araucaria heterophylla",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/norfolk_island_pine.webp",
+    "foliage": "/textures/foliage/norfolk_island_pine.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "redwood_giant": {
+    "name": "Secuoya Gigante Milenaria",
+    "scientificName": "Sequoiadendron giganteum",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/redwood_giant.webp",
+    "foliage": "/textures/foliage/redwood_giant.webp",
+    "barkLicense": "CC BY-SA 2.5",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "hyperion_coast_redwood": {
+    "name": "Hyperion · Secuoya Costera (116 m)",
+    "scientificName": "Sequoia sempervirens",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/hyperion_coast_redwood.webp",
+    "foliage": "/textures/foliage/hyperion_coast_redwood.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY 2.0"
+  },
+  "arbol_del_tule": {
+    "name": "Árbol del Tule · Mega-Tronco Colosal",
+    "scientificName": "Taxodium mucronatum",
+    "category": "Coníferas & Aciculares",
+    "bark": "/textures/bark/arbol_del_tule.webp",
+    "foliage": "/textures/foliage/arbol_del_tule.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "ficus_macrophylla_monumental": {
+    "name": "Ficus Centenario Monumental (Moreton Bay)",
+    "scientificName": "Ficus macrophylla",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/ficus_macrophylla_monumental.webp",
+    "foliage": "/textures/foliage/ficus_macrophylla_monumental.webp",
+    "barkLicense": "CC0",
+    "foliageLicense": "CC SA 1.0"
+  },
+  "sakura_yoshino": {
+    "name": "Cerezo en Flor (Yoshino Sakura)",
+    "scientificName": "Prunus × yedoensis",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/sakura_yoshino.webp",
+    "foliage": "/textures/foliage/sakura_yoshino.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "magnolia_soulangeana": {
+    "name": "Magnolia Imperial (Saucer Magnolia)",
+    "scientificName": "Magnolia × soulangeana",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/magnolia_soulangeana.webp",
+    "foliage": "/textures/foliage/magnolia_soulangeana.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "jacaranda_mimosifolia": {
+    "name": "Jacarandá Violeta (Blue Jacaranda)",
+    "scientificName": "Jacaranda mimosifolia",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/jacaranda_mimosifolia.webp",
+    "foliage": "/textures/foliage/jacaranda_mimosifolia.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY-SA 2.5 ar"
+  },
+  "wisteria_sinensis": {
+    "name": "Glicinia en Cascada (Chinese Wisteria)",
+    "scientificName": "Wisteria sinensis",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/wisteria_sinensis.webp",
+    "foliage": "/textures/foliage/wisteria_sinensis.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "holly_european": {
+    "name": "Acebo Real con Bayas (European Holly)",
+    "scientificName": "Ilex aquifolium",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/holly_european.webp",
+    "foliage": "/textures/foliage/holly_european.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "paulownia_imperial": {
+    "name": "Paulownia Imperial Violeta (Empress Tree)",
+    "scientificName": "Paulownia tomentosa",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/paulownia_imperial.webp",
+    "foliage": "/textures/foliage/paulownia_imperial.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY 2.5"
+  },
+  "albizia_silk_tree": {
+    "name": "Árbol de la Seda Rosa (Persian Silk Tree)",
+    "scientificName": "Albizia julibrissin",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/albizia_silk_tree.webp",
+    "foliage": "/textures/foliage/albizia_silk_tree.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC0"
+  },
+  "oleander_mediterranean": {
+    "name": "Adelfa Mediterránea en Flor (Oleander)",
+    "scientificName": "Nerium oleander",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/oleander_mediterranean.webp",
+    "foliage": "/textures/foliage/oleander_mediterranean.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY 2.5"
+  },
+  "illawarra_flame_tree": {
+    "name": "Árbol de Fuego Australiano (Illawarra Flame)",
+    "scientificName": "Brachychiton acerifolius",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/illawarra_flame_tree.webp",
+    "foliage": "/textures/foliage/illawarra_flame_tree.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "horse_chestnut_bloom": {
+    "name": "Castaño de Indias en Flor (Horse Chestnut)",
+    "scientificName": "Aesculus hippocastanum",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/horse_chestnut_bloom.webp",
+    "foliage": "/textures/foliage/horse_chestnut_bloom.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY 2.5"
+  },
+  "lavender_mediterranean_bush": {
+    "name": "Lavanda Gigante en Flor (Spanish Lavender)",
+    "scientificName": "Lavandula stoechas",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/lavender_mediterranean_bush.webp",
+    "foliage": "/textures/foliage/lavender_mediterranean_bush.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "banyan_strangler_centenary": {
+    "name": "Baniano Centenario de Raíces Aéreas",
+    "scientificName": "Ficus benghalensis",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/banyan_strangler_centenary.webp",
+    "foliage": "/textures/foliage/banyan_strangler_centenary.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "palm_coconut": {
+    "name": "Cocotero Tropical (Coconut Palm)",
+    "scientificName": "Cocos nucifera",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_coconut.webp",
+    "foliage": "/textures/foliage/palm_coconut.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "palm_date": {
+    "name": "Palmera Datilera (Canary Date Palm)",
+    "scientificName": "Phoenix dactylifera",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_date.webp",
+    "foliage": "/textures/foliage/palm_date.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "palm_washingtonia": {
+    "name": "Palmera de Abanico (Mexican Fan Palm)",
+    "scientificName": "Washingtonia robusta",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_washingtonia.webp",
+    "foliage": "/textures/foliage/palm_washingtonia.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC0"
+  },
+  "palm_mountain_cabbage": {
+    "name": "Árbol Col de Montaña (Mountain Cabbage)",
+    "scientificName": "Cordyline indivisa",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_mountain_cabbage.webp",
+    "foliage": "/textures/foliage/palm_mountain_cabbage.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "palm_fan_blossom": {
+    "name": "Palmera de Abanico Coral (Pritchardia)",
+    "scientificName": "Pritchardia pacifica",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_fan_blossom.webp",
+    "foliage": "/textures/foliage/palm_fan_blossom.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "palm_queen": {
+    "name": "Palmera Reina (Queen Palm)",
+    "scientificName": "Syagrus romanzoffiana",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_queen.webp",
+    "foliage": "/textures/foliage/palm_queen.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "palm_pygmy_date": {
+    "name": "Palmera Datilera Enana (Pygmy Date)",
+    "scientificName": "Phoenix roebelenii",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/palm_pygmy_date.webp",
+    "foliage": "/textures/foliage/palm_pygmy_date.webp",
+    "barkLicense": "No restrictions",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "banana_musa": {
+    "name": "Bananero Tropical (Cavendish Banana)",
+    "scientificName": "Musa acuminata",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/banana_musa.webp",
+    "foliage": "/textures/foliage/banana_musa.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "bamboo_moso": {
+    "name": "Bambú Gigante Moso (Moso Bamboo)",
+    "scientificName": "Phyllostachys edulis",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/bamboo_moso.webp",
+    "foliage": "/textures/foliage/bamboo_moso.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "fern_cyathea": {
+    "name": "Helecho Arbóreo (Australian Tree Fern)",
+    "scientificName": "Cyathea cooperi",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/fern_cyathea.webp",
+    "foliage": "/textures/foliage/fern_cyathea.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "Public domain"
+  },
+  "dragon_tree_socotra": {
+    "name": "Drago de Socotra Monumental",
+    "scientificName": "Dracaena cinnabari",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/dragon_tree_socotra.webp",
+    "foliage": "/textures/foliage/dragon_tree_socotra.webp",
+    "barkLicense": "CC BY-SA 2.0",
+    "foliageLicense": "Public domain"
+  },
+  "pandanus_screw_pine": {
+    "name": "Pandanus de Zancos (Screw Pine)",
+    "scientificName": "Pandanus tectorius",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/pandanus_screw_pine.webp",
+    "foliage": "/textures/foliage/pandanus_screw_pine.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "papaya_tropical": {
+    "name": "Papayo Tropical (Tropical Papaya)",
+    "scientificName": "Carica papaya",
+    "category": "Palmeras & Tropicales",
+    "bark": "/textures/bark/papaya_tropical.webp",
+    "foliage": "/textures/foliage/papaya_tropical.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "cactus_saguaro": {
+    "name": "Saguaro Imperial (Giant Saguaro)",
+    "scientificName": "Carnegiea gigantea",
+    "category": "Cactáceas & Suculentas",
+    "bark": "/textures/bark/cactus_saguaro.webp",
+    "foliage": "/textures/foliage/cactus_saguaro.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "cactus_organ_pipe": {
+    "name": "Pitayo / Órgano (Organ Pipe Cactus)",
+    "scientificName": "Stenocereus thurberi",
+    "category": "Cactáceas & Suculentas",
+    "bark": null,
+    "foliage": null
+  },
+  "cactus_candelabra": {
+    "name": "Cardón Candelabro (Candelabra Cactus)",
+    "scientificName": "Pachycereus weberi",
+    "category": "Cactáceas & Suculentas",
+    "bark": "/textures/bark/cactus_candelabra.webp",
+    "foliage": "/textures/foliage/cactus_candelabra.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "cactus_opuntia": {
+    "name": "Nopal / Chumbera (Prickly Pear Opuntia)",
+    "scientificName": "Opuntia ficus-indica",
+    "category": "Cactáceas & Suculentas",
+    "bark": "/textures/bark/cactus_opuntia.webp",
+    "foliage": "/textures/foliage/cactus_opuntia.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "cactus_barrel": {
+    "name": "Biznaga Dorada (Golden Barrel Cactus)",
+    "scientificName": "Kroenleinia grusonii",
+    "category": "Cactáceas & Suculentas",
+    "bark": null,
+    "foliage": null
+  },
+  "agave_tequilana": {
+    "name": "Agave Azul (Blue Weber Agave)",
+    "scientificName": "Agave tequilana",
+    "category": "Cactáceas & Suculentas",
+    "bark": "/textures/bark/agave_tequilana.webp",
+    "foliage": "/textures/foliage/agave_tequilana.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "quiver_tree_aloe": {
+    "name": "Árbol Carcaj del Desierto (Quiver Tree)",
+    "scientificName": "Aloidendron dichotomum",
+    "category": "Cactáceas & Suculentas",
+    "bark": "/textures/bark/quiver_tree_aloe.webp",
+    "foliage": "/textures/foliage/quiver_tree_aloe.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "ocotillo_desert_flame": {
+    "name": "Ocotillo en Floración",
+    "scientificName": "Fouquieria splendens",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/ocotillo_desert_flame.webp",
+    "foliage": "/textures/foliage/ocotillo_desert_flame.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "alien_mega_mushroom": {
+    "name": "Mega-Seta Marciana en Terrazas (Martian Canopy Fungus)",
+    "scientificName": "Xenomyces altissimus",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_spiral_tentacle": {
+    "name": "Espiral Tentacular de Ventosas Doradas (Fiddlehead Coil)",
+    "scientificName": "Helixophyta aurea",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_carnivorous_pitcher": {
+    "name": "Colonia de Cáliz Carnívoro Ácido (Xeno-Ascidium)",
+    "scientificName": "Nepenthes xenomorpha",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/alien_carnivorous_pitcher.webp",
+    "foliage": "/textures/foliage/alien_carnivorous_pitcher.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "alien_fenestrated_coral": {
+    "name": "Torre Calcárea Perforada / Árbol Esponja (Spongia Spire)",
+    "scientificName": "Calcispongia arborescens",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/alien_fenestrated_coral.webp",
+    "foliage": "/textures/foliage/alien_fenestrated_coral.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "alien_cracked_ova_ivory": {
+    "name": "Esferas Craqueladas Marfil (Voronoi Spore Ova)",
+    "scientificName": "Ovosphaera reticulata",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_cracked_ova_cobalt": {
+    "name": "Racimo Ova Cobalto Bioluminiscente (Cobalt Ova)",
+    "scientificName": "Ovosphaera coerulea",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_star_caudex": {
+    "name": "Bulbo Tentacular con Flor Estrella (Star-Caudex)",
+    "scientificName": "Astrophytum tentaculatum",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/alien_star_caudex.webp",
+    "foliage": "/textures/foliage/alien_star_caudex.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "alien_azure_chimneys": {
+    "name": "Chimeneas Tubulares de Esporas Azules (Azure Spore Tubes)",
+    "scientificName": "Siphonocladus cyanus",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": "/textures/foliage/alien_azure_chimneys.webp",
+    "foliageLicense": "Public domain"
+  },
+  "alien_sap_baobab": {
+    "name": "Baobab Xenomórfico de Savia Magmática (Blood-Sap Baobab)",
+    "scientificName": "Adansonia pyrosap",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/alien_sap_baobab.webp",
+    "foliage": "/textures/foliage/alien_sap_baobab.webp",
+    "barkLicense": "CC BY 3.0",
+    "foliageLicense": "CC BY 2.0"
+  },
+  "alien_spiky_sentinel": {
+    "name": "Centinela Maza Espinosa & Estrellas Aéreas (Spiky Mace Tree)",
+    "scientificName": "Echinodendron stellaris",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_crimson_gorgonian": {
+    "name": "Pilar de Coral Abisal Escarlata (Crimson Gorgonian)",
+    "scientificName": "Corallium abyssalis",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/alien_crimson_gorgonian.webp",
+    "foliage": "/textures/foliage/alien_crimson_gorgonian.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "No restrictions"
+  },
+  "alien_biolum_crater": {
+    "name": "Domos Poro de Cráter Bioluminiscente (Bio-Crater Mounds)",
+    "scientificName": "Crateropora viridis",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "alien_albino_palm": {
+    "name": "Palmera Albina de Cristal & Coral Púrpura (Xeno-Palm)",
+    "scientificName": "Crystallopalma purpurea",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "moss_amanita_boulder": {
+    "name": "Colonia Amanita muscaria sobre Roca Musgosa",
+    "scientificName": "Amanita muscaria & Bryophyta",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_amanita_boulder.webp",
+    "foliage": "/textures/foliage/moss_amanita_boulder.webp",
+    "barkLicense": "No restrictions",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "moss_velvet_sporophytes": {
+    "name": "Musgo Terciopelo & Cápsulas de Esporofitos sobre Roca",
+    "scientificName": "Bryum capillare",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_velvet_sporophytes.webp",
+    "foliage": "/textures/foliage/moss_velvet_sporophytes.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "moss_biolum_mycena": {
+    "name": "Colonia Bioluminiscente Mycena sobre Roca Húmeda",
+    "scientificName": "Mycena chlorophos",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_biolum_mycena.webp",
+    "foliage": "/textures/foliage/moss_biolum_mycena.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "moss_turkey_tail_rock": {
+    "name": "Hongos Cola de Pavo en Repisa & Musgo (Trametes)",
+    "scientificName": "Trametes versicolor",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_turkey_tail_rock.webp",
+    "foliage": "/textures/foliage/moss_turkey_tail_rock.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "Public domain"
+  },
+  "moss_golden_enoki": {
+    "name": "Ramillete Enoki Dorado Silvestre sobre Roca",
+    "scientificName": "Flammulina velutipes",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_golden_enoki.webp",
+    "foliage": "/textures/foliage/moss_golden_enoki.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "moss_pixie_cup_lichen": {
+    "name": "Liquen Trompeta de Hadas & Briófitos (Cladonia)",
+    "scientificName": "Cladonia pyxidata & C. cristatella",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_pixie_cup_lichen.webp",
+    "foliage": "/textures/foliage/moss_pixie_cup_lichen.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "moss_morel_sponge": {
+    "name": "Colmenillas del Bosque sobre Roca Musgosa (Morchella)",
+    "scientificName": "Morchella esculenta",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_morel_sponge.webp",
+    "foliage": "/textures/foliage/moss_morel_sponge.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "moss_coral_ramaria": {
+    "name": "Hongo Coral Dorado & Musgo (Ramaria aurea)",
+    "scientificName": "Ramaria aurea",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_coral_ramaria.webp",
+    "foliage": "/textures/foliage/moss_coral_ramaria.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "moss_chanterelle_golden": {
+    "name": "Rebozuelos Dorados / Cantarelas sobre Roca (Cantharellus)",
+    "scientificName": "Cantharellus cibarius",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_chanterelle_golden.webp",
+    "foliage": "/textures/foliage/moss_chanterelle_golden.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "moss_star_polytrichum": {
+    "name": "Musgo Estrellado Gigante (Polytrichum commune)",
+    "scientificName": "Polytrichum commune",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_star_polytrichum.webp",
+    "foliage": "/textures/foliage/moss_star_polytrichum.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "moss_sphagnum_pillow": {
+    "name": "Cojín de Musgo Sphagnum Esmeralda & Rubí",
+    "scientificName": "Sphagnum magellanicum",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_sphagnum_pillow.webp",
+    "foliage": "/textures/foliage/moss_sphagnum_pillow.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "moss_puffball_birdsnest": {
+    "name": "Bejines Perlados & Hongos Nido de Pájaro sobre Roca",
+    "scientificName": "Lycoperdon perlatum & Cyathus striatus",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/moss_puffball_birdsnest.webp",
+    "foliage": "/textures/foliage/moss_puffball_birdsnest.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 4.0"
+  },
+  "cobalt_staghorn_acropora": {
+    "name": "Coral Cuerno de Ciervo Azul Cobalto",
+    "scientificName": "Acropora cervicornis cobalt",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/cobalt_staghorn_acropora.webp",
+    "foliage": "/textures/foliage/cobalt_staghorn_acropora.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "gorgonian_reticulated_fan": {
+    "name": "Gorgonia Abanico de Mar Naranja",
+    "scientificName": "Gorgonia ventalina",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/gorgonian_reticulated_fan.webp",
+    "foliage": "/textures/foliage/gorgonian_reticulated_fan.webp",
+    "barkLicense": "No restrictions",
+    "foliageLicense": "Public domain"
+  },
+  "brain_coral_labyrinth": {
+    "name": "Coral Cerebro Laberíntico Dorado",
+    "scientificName": "Diploria labyrinthiformis",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/brain_coral_labyrinth.webp",
+    "foliage": "/textures/foliage/brain_coral_labyrinth.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "purple_tube_sponge_cluster": {
+    "name": "Esponja Tubo de Arrecife Violeta & Ámbar",
+    "scientificName": "Aplysina archeri",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": null,
+    "foliage": "/textures/foliage/purple_tube_sponge_cluster.webp",
+    "foliageLicense": "Public domain"
+  },
+  "table_acropora_reef": {
+    "name": "Coral Mesa Tabular Turquesa & Rosa",
+    "scientificName": "Acropora hyacinthus",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/table_acropora_reef.webp",
+    "foliage": "/textures/foliage/table_acropora_reef.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 4.0"
+  },
+  "pectinia_lettuce_coral": {
+    "name": "Coral Lechuga Policromo Ondulado",
+    "scientificName": "Pectinia lactuca",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": null,
+    "foliage": "/textures/foliage/pectinia_lettuce_coral.webp",
+    "foliageLicense": "Public domain"
+  },
+  "sun_coral_tubastraea": {
+    "name": "Coral Sol de Pólipos Naranjas",
+    "scientificName": "Tubastraea coccinea",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": null,
+    "foliage": null
+  },
+  "biolum_sea_anemone": {
+    "name": "Anémona de Tentáculos Bioluminiscentes",
+    "scientificName": "Entacmaea quadricolor",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": null,
+    "foliage": null
+  },
+  "aquatic_giant_kelp": {
+    "name": "Bosque de Kelp Gigante (Macrocystis Kelp)",
+    "scientificName": "Macrocystis pyrifera",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_giant_kelp.webp",
+    "foliage": "/textures/foliage/aquatic_giant_kelp.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_bull_kelp": {
+    "name": "Kelp Toro Látigo Ámbar (Bull Kelp)",
+    "scientificName": "Nereocystis luetkeana",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_bull_kelp.webp",
+    "foliage": "/textures/foliage/aquatic_bull_kelp.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_plate_montipora": {
+    "name": "Coral Plato Rosa & Burdeos (Montipora)",
+    "scientificName": "Montipora capricornis",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_plate_montipora.webp",
+    "foliage": "/textures/foliage/aquatic_plate_montipora.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_organ_pipe_coral": {
+    "name": "Coral Tubo de Órgano & Pólipos Estrella (Tubipora)",
+    "scientificName": "Tubipora musica",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_organ_pipe_coral.webp",
+    "foliage": "/textures/foliage/aquatic_organ_pipe_coral.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_favia_star": {
+    "name": "Coral Estrella Favia Verde & Naranja (Star Favia)",
+    "scientificName": "Favia speciosa",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_favia_star.webp",
+    "foliage": "/textures/foliage/aquatic_favia_star.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_red_dulse": {
+    "name": "Alga Roja Dulse & Abanico Rubí (Palmaria)",
+    "scientificName": "Palmaria palmata",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_red_dulse.webp",
+    "foliage": "/textures/foliage/aquatic_red_dulse.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_bladder_wrack": {
+    "name": "Sargazo Dorado & Vesículas Aeríferas (Sargassum)",
+    "scientificName": "Sargassum natans",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_bladder_wrack.webp",
+    "foliage": "/textures/foliage/aquatic_bladder_wrack.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aquatic_posidonia_seagrass": {
+    "name": "Pradera de Posidonia Oceánica (Seagrass)",
+    "scientificName": "Posidonia oceanica",
+    "category": "Mundo Acuático (Corales & Algas)",
+    "bark": "/textures/bark/aquatic_posidonia_seagrass.webp",
+    "foliage": "/textures/foliage/aquatic_posidonia_seagrass.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 2.0"
+  },
+  "composed_spiral_volute_liana": {
+    "name": "Liana en Espiral & Volutas Foliares (Spiral Vine)",
+    "scientificName": "Spiraea voluta scandens",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/composed_spiral_volute_liana.webp",
+    "foliage": "/textures/foliage/composed_spiral_volute_liana.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "composed_crimson_cloud_bonsai": {
+    "name": "Bonsái Carmesí de Nubes & Filamentos (Crimson Bonsai)",
+    "scientificName": "Acer rubrum nubilus",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/composed_crimson_cloud_bonsai.webp",
+    "foliage": "/textures/foliage/composed_crimson_cloud_bonsai.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 2.0"
+  },
+  "composed_spinecrown_thorns": {
+    "name": "Corona de Espinas & Racimos Violeta (Spinecrown)",
+    "scientificName": "Xenocorona sporangia",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": null,
+    "foliage": null
+  },
+  "composed_serpentine_mossy_trunk": {
+    "name": "Tronco Serpenteante con Musgo Briófito (Mossy Deadwood)",
+    "scientificName": "Lignum contortum bryophyta",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/composed_serpentine_mossy_trunk.webp",
+    "foliage": "/textures/foliage/composed_serpentine_mossy_trunk.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "composed_strangler_banyan_roots": {
+    "name": "Enredadera de Raíces Estranguladoras Banyan (Root Cage)",
+    "scientificName": "Ficus benghalensis radicis",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/composed_strangler_banyan_roots.webp",
+    "foliage": "/textures/foliage/composed_strangler_banyan_roots.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "composed_scifi_plasma_globe_tree": {
+    "name": "Árbol Sci-Fi de Globos de Plasma & Venas Neón (Plasma Orbs)",
+    "scientificName": "Xenosphaera plasmatica",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": null,
+    "foliage": null
+  },
+  "composed_imperial_lotus_seed_crown": {
+    "name": "Corona Imperial de Pétalos, Púas & Semillas (Lotus Crown)",
+    "scientificName": "Nelumbo regalis coronata",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/composed_imperial_lotus_seed_crown.webp",
+    "foliage": "/textures/foliage/composed_imperial_lotus_seed_crown.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "sporangium_golden_berry": {
+    "name": "Esporangios Áureos en Zarcillos (Folio)",
+    "scientificName": "Arcyria granulata aurea",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/sporangium_golden_berry.webp",
+    "foliage": "/textures/foliage/sporangium_golden_berry.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "swamp_pagoda_shroom": {
+    "name": "Seta Pagoda Morada-Ámbar (Folio)",
+    "scientificName": "Agaricus pagoda phosphoreus",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/swamp_pagoda_shroom.webp",
+    "foliage": "/textures/foliage/swamp_pagoda_shroom.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "armored_pineapple_spike": {
+    "name": "Corona Acorazada de Estípite Escamoso (Folio)",
+    "scientificName": "Cycadobromelia loricata",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "braided_amber_berry_tree": {
+    "name": "Árbol Trenzado de Bayas Ámbar (Folio)",
+    "scientificName": "Pachira pendulibacca",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/braided_amber_berry_tree.webp",
+    "foliage": "/textures/foliage/braided_amber_berry_tree.webp",
+    "barkLicense": "CC BY 3.0 us",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "anemone_armored_stump": {
+    "name": "Anémona Terrestre de Tocón Escamoso (Folio)",
+    "scientificName": "Actinia caudex terrestria",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/anemone_armored_stump.webp",
+    "foliage": "/textures/foliage/anemone_armored_stump.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "segmented_pale_siphons": {
+    "name": "Sifones Tubulares Anillados (Folio)",
+    "scientificName": "Siphonospora annulata",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": null,
+    "foliage": null
+  },
+  "giant_pleated_arum": {
+    "name": "Árum Titán Plisado Esculpido (Folio)",
+    "scientificName": "Amorphophallus plicatus",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/giant_pleated_arum.webp",
+    "foliage": "/textures/foliage/giant_pleated_arum.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "translucent_urn_jelly_bulb": {
+    "name": "Urna Fenestrada Burbujeante (Folio)",
+    "scientificName": "Vesicula fenestrata luminis",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/translucent_urn_jelly_bulb.webp",
+    "foliage": "/textures/foliage/translucent_urn_jelly_bulb.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "witchhat_curled_shroom": {
+    "name": "Seta Rizada Nocturna con Verrugas (Folio)",
+    "scientificName": "Mycena spiralis verrucosa",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/witchhat_curled_shroom.webp",
+    "foliage": "/textures/foliage/witchhat_curled_shroom.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "sapphire_spotted_orchid": {
+    "name": "Orquídea Moteada Zafiro & Ámbar (Folio)",
+    "scientificName": "Phalaenopsis ocellata coerulea",
+    "category": "Ornamentales & Floración",
+    "bark": "/textures/bark/sapphire_spotted_orchid.webp",
+    "foliage": "/textures/foliage/sapphire_spotted_orchid.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "venus_moss_jaw_trap": {
+    "name": "Fauces Dentadas con Musgo (Folio)",
+    "scientificName": "Dionaea gigantea muscosa",
+    "category": "Xenobotánica & Extraterrestres",
+    "bark": "/textures/bark/venus_moss_jaw_trap.webp",
+    "foliage": "/textures/foliage/venus_moss_jaw_trap.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "rose_coral_clavaria": {
+    "name": "Clavaria Coralina Rosada (Folio)",
+    "scientificName": "Ramaria coralloides rosea",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/rose_coral_clavaria.webp",
+    "foliage": "/textures/foliage/rose_coral_clavaria.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "rainbow_neon_allium": {
+    "name": "Allium Arcoíris Neón (4 Colores)",
+    "scientificName": "Allium prismaticum neon",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/rainbow_neon_allium.webp",
+    "foliage": "/textures/foliage/rainbow_neon_allium.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "caladium_obsidian_crimson": {
+    "name": "Caladium Obsidiana de Venas Carmesí",
+    "scientificName": "Caladium obsidianum rubra",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/caladium_obsidian_crimson.webp",
+    "foliage": "/textures/foliage/caladium_obsidian_crimson.webp",
+    "barkLicense": "No restrictions",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "caladium_ruby_emerald": {
+    "name": "Caladium Corazón Rubí & Esmeralda",
+    "scientificName": "Caladium bicolor smaragdus",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/caladium_ruby_emerald.webp",
+    "foliage": "/textures/foliage/caladium_ruby_emerald.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "dalmatian_pink_succulent": {
+    "name": "Suculenta Dálmata Rosa & Tinta",
+    "scientificName": "Echeveria maculosa rosea",
+    "category": "Cactus, Suculentas & Rosetas",
+    "bark": "/textures/bark/dalmatian_pink_succulent.webp",
+    "foliage": "/textures/foliage/dalmatian_pink_succulent.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "No restrictions"
+  },
+  "curled_horn_devil_agave": {
+    "name": "Agave Cuernos Espirales de Obsidiana",
+    "scientificName": "Agave corniculata spiralis",
+    "category": "Cactus, Suculentas & Rosetas",
+    "bark": "/textures/bark/curled_horn_devil_agave.webp",
+    "foliage": "/textures/foliage/curled_horn_devil_agave.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "king_protea_imperial": {
+    "name": "Protea Rey Escultórica",
+    "scientificName": "Protea cynaroides imperialis",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/king_protea_imperial.webp",
+    "foliage": "/textures/foliage/king_protea_imperial.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "kniphofia_fire_torch": {
+    "name": "Antorcha Kniphofia Bicolor",
+    "scientificName": "Kniphofia uvaria bicolor",
+    "category": "Creadas por IA & Combinación de Elementos",
+    "bark": "/textures/bark/kniphofia_fire_torch.webp",
+    "foliage": "/textures/foliage/kniphofia_fire_torch.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "spiny_crater_dragon_orb_species": {
+    "name": "Orbe Dragón Espinoso de Cráter",
+    "scientificName": "Dracocactus crateriformis",
+    "category": "Xenobotánica & Sci-Fi (Folio 1–3)",
+    "bark": null,
+    "foliage": null
+  },
+  "golden_lace_veil_mushroom": {
+    "name": "Seta Dorada Espinosa con Velo de Encaje",
+    "scientificName": "Phallus aurantiacus velatus",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": "/textures/bark/golden_lace_veil_mushroom.webp",
+    "foliage": "/textures/foliage/golden_lace_veil_mushroom.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "obsidian_gold_spiked_mushroom": {
+    "name": "Seta Volcánica Obsidiana & Oro Fundido",
+    "scientificName": "Volcanomyces chrysolimbus",
+    "category": "Musgos, Líquenes & Hongos (Roca 3D)",
+    "bark": null,
+    "foliage": null
+  },
+  "nebula_biolum_mushrooms": {
+    "name": "Hongos Nebulosa Bioluminiscente",
+    "scientificName": "Mycena galactica biolum",
+    "category": "Xenobotánica & Sci-Fi (Folio 1–3)",
+    "bark": "/textures/bark/nebula_biolum_mushrooms.webp",
+    "foliage": "/textures/foliage/nebula_biolum_mushrooms.webp",
+    "barkLicense": "CC BY-SA 2.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "ebony_ruby_arched_bonsai": {
+    "name": "Bonsái Ébano Retorcido & Follaje Rubí",
+    "scientificName": "Acer ebenum rubrum",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/ebony_ruby_arched_bonsai.webp",
+    "foliage": "/textures/foliage/ebony_ruby_arched_bonsai.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "lavender_caudex_rosette_tree": {
+    "name": "Árbol Suculento Lavanda (Caudex)",
+    "scientificName": "Aeonium lavandula arborescens",
+    "category": "Cactus, Suculentas & Rosetas",
+    "bark": "/textures/bark/lavender_caudex_rosette_tree.webp",
+    "foliage": "/textures/foliage/lavender_caudex_rosette_tree.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 2.0"
+  },
+  "pink_wisteria_cascade_bonsai": {
+    "name": "Bonsái Wisteria Cascada Rosa",
+    "scientificName": "Wisteria sinensis rosea",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/pink_wisteria_cascade_bonsai.webp",
+    "foliage": "/textures/foliage/pink_wisteria_cascade_bonsai.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "lepidodendron_carboniferous": {
+    "name": "Lepidodendron (Árbol Escama Gigante)",
+    "scientificName": "Lepidodendron aculeatum",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/lepidodendron_carboniferous.webp",
+    "foliage": "/textures/foliage/lepidodendron_carboniferous.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "sigillaria_forked_scale": {
+    "name": "Sigillaria (Licópodo Bifurcado)",
+    "scientificName": "Sigillaria elegans",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/sigillaria_forked_scale.webp",
+    "foliage": "/textures/foliage/sigillaria_forked_scale.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "calamites_giant_horsetail": {
+    "name": "Calamites (Equiseto Arborescente)",
+    "scientificName": "Calamites striata",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/calamites_giant_horsetail.webp",
+    "foliage": "/textures/foliage/calamites_giant_horsetail.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "asterophyllites_conical_horsetail": {
+    "name": "Asterophyllites (Equiseto Cónico)",
+    "scientificName": "Asterophyllites equisetiformis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/asterophyllites_conical_horsetail.webp",
+    "foliage": "/textures/foliage/asterophyllites_conical_horsetail.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "prototaxites_devonian_monolith": {
+    "name": "Prototaxites (Monolito Devónico)",
+    "scientificName": "Prototaxites loganii",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/prototaxites_devonian_monolith.webp",
+    "foliage": "/textures/foliage/prototaxites_devonian_monolith.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "cooksonia_silurian_pioneer": {
+    "name": "Cooksonia & Rhynia (Pioneras Devónicas)",
+    "scientificName": "Cooksonia pertoni",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/cooksonia_silurian_pioneer.webp",
+    "foliage": "/textures/foliage/cooksonia_silurian_pioneer.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY 2.0"
+  },
+  "cordaites_strap_tree": {
+    "name": "Cordaites (Árbol de Hojas en Cinta)",
+    "scientificName": "Cordaites principalis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/cordaites_strap_tree.webp",
+    "foliage": "/textures/foliage/cordaites_strap_tree.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "alethopteris_seed_fern": {
+    "name": "Alethopteris (Helecho con Semillas)",
+    "scientificName": "Alethopteris serlii",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/alethopteris_seed_fern.webp",
+    "foliage": "/textures/foliage/alethopteris_seed_fern.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "glossopteris_gondwana_tree": {
+    "name": "Glossopteris (Árbol de Gondwana)",
+    "scientificName": "Glossopteris browniana",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/glossopteris_gondwana_tree.webp",
+    "foliage": "/textures/foliage/glossopteris_gondwana_tree.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "bjuvia_triassic_cycad": {
+    "name": "Bjuvia (Cícada Triásica de Hojas Anchas)",
+    "scientificName": "Bjuvia simplex",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": null,
+    "foliage": null
+  },
+  "dicroidium_mesozoic_shrub": {
+    "name": "Dicroidium (Arbusto Bifurcado Triásico)",
+    "scientificName": "Dicroidium odontopteroides",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": null,
+    "foliage": "/textures/foliage/dicroidium_mesozoic_shrub.webp",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "araucaria_jurassic_umbrella": {
+    "name": "Araucaria Jurásica (Paraguas Mesozoico)",
+    "scientificName": "Araucaria mirabilis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/araucaria_jurassic_umbrella.webp",
+    "foliage": "/textures/foliage/araucaria_jurassic_umbrella.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "williamsonia_bennettitalean": {
+    "name": "Williamsonia (Bennettitalea Florida)",
+    "scientificName": "Williamsonia gigas",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/williamsonia_bennettitalean.webp",
+    "foliage": "/textures/foliage/williamsonia_bennettitalean.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "cycadeoidea_jurassic_cycad": {
+    "name": "Cycadeoidea (Barril Acorazado Jurásico)",
+    "scientificName": "Cycadeoidea dacotica",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/cycadeoidea_jurassic_cycad.webp",
+    "foliage": "/textures/foliage/cycadeoidea_jurassic_cycad.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "dicksonia_jurassic_tree_fern": {
+    "name": "Dicksonia (Helecho Arbóreo Jurásico)",
+    "scientificName": "Dicksonia antarctica fossilis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/dicksonia_jurassic_tree_fern.webp",
+    "foliage": "/textures/foliage/dicksonia_jurassic_tree_fern.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "tempskya_cretaceous_fern": {
+    "name": "Tempskya (Helecho Columnar Cretácico)",
+    "scientificName": "Tempskya wesselii",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/tempskya_cretaceous_fern.webp",
+    "foliage": "/textures/foliage/tempskya_cretaceous_fern.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "metasequoia_cretaceous_giant": {
+    "name": "Metasequoia (Secuoya Cretácica Gigante)",
+    "scientificName": "Metasequoia occidentalis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": "/textures/bark/metasequoia_cretaceous_giant.webp",
+    "foliage": "/textures/foliage/metasequoia_cretaceous_giant.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "sabalites_cretaceous_fan_palm": {
+    "name": "Sabalites (Palmera Cretácica de Abanico)",
+    "scientificName": "Sabalites carolinensis",
+    "category": "Flora Prehistórica (Paleozoico & Mesozoico)",
+    "bark": null,
+    "foliage": "/textures/foliage/sabalites_cretaceous_fan_palm.webp",
+    "foliageLicense": "Public domain"
+  },
+  "doum_palm_bifurcated": {
+    "name": "Palmera Doum Bifurcada",
+    "scientificName": "Hyphaene thebaica",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/doum_palm_bifurcated.webp",
+    "foliage": "/textures/foliage/doum_palm_bifurcated.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "joshua_tree_slender": {
+    "name": "Árbol de Josué Esbelto",
+    "scientificName": "Yucca brevifolia",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/joshua_tree_slender.webp",
+    "foliage": "/textures/foliage/joshua_tree_slender.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "aloe_ferox_flowering": {
+    "name": "Aloe en Floración Escarlata",
+    "scientificName": "Aloe ferox",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/aloe_ferox_flowering.webp",
+    "foliage": "/textures/foliage/aloe_ferox_flowering.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "aloidendron_barberae_tree": {
+    "name": "Aloe Arbóreo Gigante",
+    "scientificName": "Aloidendron barberae",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/aloidendron_barberae_tree.webp",
+    "foliage": "/textures/foliage/aloidendron_barberae_tree.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "yucca_desert_skirt": {
+    "name": "Yuca Desértica con Falda Seca",
+    "scientificName": "Yucca schidigera",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/yucca_desert_skirt.webp",
+    "foliage": "/textures/foliage/yucca_desert_skirt.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "palo_verde_golden": {
+    "name": "Palo Verde en Floración",
+    "scientificName": "Parkinsonia florida",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/palo_verde_golden.webp",
+    "foliage": "/textures/foliage/palo_verde_golden.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "No restrictions"
+  },
+  "desert_sagebrush_silver": {
+    "name": "Arbusto Plateado de Estepa",
+    "scientificName": "Artemisia tridentata",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/desert_sagebrush_silver.webp",
+    "foliage": "/textures/foliage/desert_sagebrush_silver.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 2.0"
+  },
+  "desert_blue_agave_clump": {
+    "name": "Mata de Agave & Gramínea Azul",
+    "scientificName": "Agave / Festuca glauca",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/desert_blue_agave_clump.webp",
+    "foliage": "/textures/foliage/desert_blue_agave_clump.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "desert_pinyon_pine": {
+    "name": "Pino Piñonero Desértico",
+    "scientificName": "Pinus edulis",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/desert_pinyon_pine.webp",
+    "foliage": "/textures/foliage/desert_pinyon_pine.webp",
+    "barkLicense": "CC BY 2.0",
+    "foliageLicense": "CC BY-SA 2.0"
+  },
+  "arid_olive_gum_tree": {
+    "name": "Olivo & Eucalipto de Estepa",
+    "scientificName": "Olea europaea sylvestris",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/arid_olive_gum_tree.webp",
+    "foliage": "/textures/foliage/arid_olive_gum_tree.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "savanna_moringa_sapling": {
+    "name": "Acacia / Moringa Joven de Sabana",
+    "scientificName": "Moringa ovalifolia",
+    "category": "Sabana & Zonas Áridas",
+    "bark": "/textures/bark/savanna_moringa_sapling.webp",
+    "foliage": "/textures/foliage/savanna_moringa_sapling.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "larch_tamarack_autumn": {
+    "name": "Alerce Americano Otoñal (Tamarack)",
+    "scientificName": "Larix laricina",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/larch_tamarack_autumn.webp",
+    "foliage": "/textures/foliage/larch_tamarack_autumn.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "eastern_redbud_blossom": {
+    "name": "Árbol del Amor Oriental (Redbud)",
+    "scientificName": "Cercis canadensis",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/eastern_redbud_blossom.webp",
+    "foliage": "/textures/foliage/eastern_redbud_blossom.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "red_maple_columnar": {
+    "name": "Arce Rojo Columnar Otoñal",
+    "scientificName": "Acer rubrum \"Armstrong\"",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/red_maple_columnar.webp",
+    "foliage": "/textures/foliage/red_maple_columnar.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 2.0"
+  },
+  "northern_catalpa_blossom": {
+    "name": "Catalpa Norteña en Floración",
+    "scientificName": "Catalpa speciosa",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/northern_catalpa_blossom.webp",
+    "foliage": "/textures/foliage/northern_catalpa_blossom.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY 2.5"
+  },
+  "shagbark_hickory_autumn": {
+    "name": "Nogal Americano Otoñal (Hickory)",
+    "scientificName": "Carya ovata",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/shagbark_hickory_autumn.webp",
+    "foliage": "/textures/foliage/shagbark_hickory_autumn.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "Public domain"
+  },
+  "eastern_hemlock_sapling": {
+    "name": "Cicuta Oriental (Hemlock)",
+    "scientificName": "Tsuga canadensis",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/eastern_hemlock_sapling.webp",
+    "foliage": "/textures/foliage/eastern_hemlock_sapling.webp",
+    "barkLicense": "CC BY-SA 2.5",
+    "foliageLicense": "Public domain"
+  },
+  "black_walnut_spreading": {
+    "name": "Nogal Negro Norteamericano",
+    "scientificName": "Juglans nigra",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/black_walnut_spreading.webp",
+    "foliage": "/textures/foliage/black_walnut_spreading.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "Public domain"
+  },
+  "bottlebrush_buckeye_shrub": {
+    "name": "Castaño Enano de Espigas",
+    "scientificName": "Aesculus parviflora",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/bottlebrush_buckeye_shrub.webp",
+    "foliage": "/textures/foliage/bottlebrush_buckeye_shrub.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "american_elm_sapling": {
+    "name": "Olmo Americano Joven",
+    "scientificName": "Ulmus americana",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/american_elm_sapling.webp",
+    "foliage": "/textures/foliage/american_elm_sapling.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "american_viburnum_shrub": {
+    "name": "Viburno Norteamericano",
+    "scientificName": "Viburnum dentatum",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/american_viburnum_shrub.webp",
+    "foliage": "/textures/foliage/american_viburnum_shrub.webp",
+    "barkLicense": "No restrictions",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "american_horse_chestnut_tall": {
+    "name": "Castaño de Bosques Templados",
+    "scientificName": "Aesculus glabra",
+    "category": "Norteamérica & Bosques Templados",
+    "bark": "/textures/bark/american_horse_chestnut_tall.webp",
+    "foliage": "/textures/foliage/american_horse_chestnut_tall.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "Public domain"
+  },
+  "silver_birch_autumn": {
+    "name": "Abedul Plateado Otoñal",
+    "scientificName": "Betula pendula",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/silver_birch_autumn.webp",
+    "foliage": "/textures/foliage/silver_birch_autumn.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "copper_beech_autumn": {
+    "name": "Haya Cobriza Otoñal",
+    "scientificName": "Fagus sylvatica autumnale",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/copper_beech_autumn.webp",
+    "foliage": "/textures/foliage/copper_beech_autumn.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "ginkgo_biloba_autumn": {
+    "name": "Ginkgo Biloba Dorado",
+    "scientificName": "Ginkgo biloba",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/ginkgo_biloba_autumn.webp",
+    "foliage": "/textures/foliage/ginkgo_biloba_autumn.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "tulip_poplar_autumn_gold": {
+    "name": "Tulipero Dorado Otoñal",
+    "scientificName": "Liriodendron tulipifera",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/tulip_poplar_autumn_gold.webp",
+    "foliage": "/textures/foliage/tulip_poplar_autumn_gold.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "GFDL 1.2"
+  },
+  "weeping_willow_autumn_gold": {
+    "name": "Sauce Llorón Dorado Otoñal",
+    "scientificName": "Salix babylonica aurea",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/weeping_willow_autumn_gold.webp",
+    "foliage": "/textures/foliage/weeping_willow_autumn_gold.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "sugar_maple_autumn_orange": {
+    "name": "Arce Azucarero Naranja Otoñal",
+    "scientificName": "Acer saccharum",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/sugar_maple_autumn_orange.webp",
+    "foliage": "/textures/foliage/sugar_maple_autumn_orange.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "lombardy_poplar_autumn_sapling": {
+    "name": "Álamo Lombardo Otoñal",
+    "scientificName": "Populus nigra \"Italica\"",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/lombardy_poplar_autumn_sapling.webp",
+    "foliage": "/textures/foliage/lombardy_poplar_autumn_sapling.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "sweetgum_crimson_autumn": {
+    "name": "Liquidámbar / Arce Carmesí",
+    "scientificName": "Liquidambar styraciflua",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/sweetgum_crimson_autumn.webp",
+    "foliage": "/textures/foliage/sweetgum_crimson_autumn.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC0"
+  },
+  "zelkova_vase_autumn_fire": {
+    "name": "Zelkova / Parrotia en Vaso Otoñal",
+    "scientificName": "Zelkova serrata",
+    "category": "Otoño & Follaje Cromático",
+    "bark": "/textures/bark/zelkova_vase_autumn_fire.webp",
+    "foliage": "/textures/foliage/zelkova_vase_autumn_fire.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "bonsai_moyogi_black_pine": {
+    "name": "Bonsái Moyogi · Pino Negro Japonés",
+    "scientificName": "Pinus thunbergii",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_moyogi_black_pine.webp",
+    "foliage": "/textures/foliage/bonsai_moyogi_black_pine.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "bonsai_shimpaku_juniper_jin": {
+    "name": "Bonsái Jin & Shari · Enebro Shimpaku",
+    "scientificName": "Juniperus chinensis \"Shimpaku\"",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_shimpaku_juniper_jin.webp",
+    "foliage": "/textures/foliage/bonsai_shimpaku_juniper_jin.webp",
+    "barkLicense": "CC BY-SA 2.5",
+    "foliageLicense": "CC BY 3.0"
+  },
+  "bonsai_acer_palmatum_deshojo": {
+    "name": "Bonsái Moyogi · Arce Japonés Deshojo",
+    "scientificName": "Acer palmatum \"Deshojo\"",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_acer_palmatum_deshojo.webp",
+    "foliage": "/textures/foliage/bonsai_acer_palmatum_deshojo.webp",
+    "barkLicense": "CC BY-SA 4.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "bonsai_fukinagashi_windswept": {
+    "name": "Bonsái Fukinagashi · Azotado por Viento",
+    "scientificName": "Pinus parviflora",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_fukinagashi_windswept.webp",
+    "foliage": "/textures/foliage/bonsai_fukinagashi_windswept.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "bonsai_kengai_cascade_cedar": {
+    "name": "Bonsái Kengai · Cascada sobre Acantilado",
+    "scientificName": "Cedrus libani nana",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_kengai_cascade_cedar.webp",
+    "foliage": "/textures/foliage/bonsai_kengai_cascade_cedar.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY 4.0"
+  },
+  "bonsai_hokidachi_zelkova": {
+    "name": "Bonsái Hokidachi · Zelkova Escoba Zen",
+    "scientificName": "Zelkova serrata",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_hokidachi_zelkova.webp",
+    "foliage": "/textures/foliage/bonsai_hokidachi_zelkova.webp",
+    "barkLicense": "GFDL 1.2",
+    "foliageLicense": "CC BY-SA 3.0"
+  },
+  "bonsai_bunjingi_literati_pine": {
+    "name": "Bonsái Bunjingi · Pino Literati Minimalista",
+    "scientificName": "Pinus sylvestris \"Bunjin\"",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_bunjingi_literati_pine.webp",
+    "foliage": "/textures/foliage/bonsai_bunjingi_literati_pine.webp",
+    "barkLicense": "CC BY-SA 3.0",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "bonsai_azalea_satsuki_sakura": {
+    "name": "Bonsái Satsuki · Azalea en Floración",
+    "scientificName": "Rhododendron indicum",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_azalea_satsuki_sakura.webp",
+    "foliage": "/textures/foliage/bonsai_azalea_satsuki_sakura.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "No restrictions"
+  },
+  "bonsai_ishitsuki_ficus_banyan": {
+    "name": "Bonsái Ishitsuki · Ficus sobre Roca",
+    "scientificName": "Ficus microcarpa \"Banyan\"",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_ishitsuki_ficus_banyan.webp",
+    "foliage": "/textures/foliage/bonsai_ishitsuki_ficus_banyan.webp",
+    "barkLicense": "CC BY 3.0 us",
+    "foliageLicense": "CC BY-SA 4.0"
+  },
+  "bonsai_kabudachi_bosque_arce": {
+    "name": "Bonsái Kabudachi · Arboleda Otoñal",
+    "scientificName": "Acer buergerianum",
+    "category": "Bonsái & Escultóricos",
+    "bark": "/textures/bark/bonsai_kabudachi_bosque_arce.webp",
+    "foliage": "/textures/foliage/bonsai_kabudachi_bosque_arce.webp",
+    "barkLicense": "Public domain",
+    "foliageLicense": "CC BY-SA 3.0"
+  }
+}
