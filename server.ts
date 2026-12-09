@@ -3668,6 +3668,146 @@ async function startServer() {
     res.json({ ok: true, service: 'arborea-studio-pro' });
   });
 
+  // ---------------------------------------------------------------------------
+  // Parts Library catalog: manifest + 4-angle render sheets
+  // ---------------------------------------------------------------------------
+  const projectRootDir = fs.existsSync(path.join(currentDir, 'docs', 'parts-library'))
+    ? currentDir
+    : fs.existsSync(path.resolve(currentDir, '..', 'docs', 'parts-library'))
+    ? path.resolve(currentDir, '..')
+    : process.cwd();
+  const partsLibraryDir = path.join(projectRootDir, 'docs', 'parts-library');
+  const partsManifestPath = path.join(partsLibraryDir, 'parts_manifest.json');
+  const partsRendersDir = path.join(partsLibraryDir, 'renders');
+
+  // ---------------------------------------------------------------------------
+  // AI Sculpt diagnostics: append-only log at the project root.
+  // The browser/sculpt client posts every step here so "signal timed out" and
+  // provider failures leave a durable, timestamped trail.
+  // ---------------------------------------------------------------------------
+  const aiDebugLogPath = path.join(projectRootDir, 'ai-sculpt-debug.log');
+
+  app.post('/api/debug/ai-log', (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const timestamp =
+        typeof body.timestamp === 'string' && body.timestamp
+          ? body.timestamp
+          : new Date().toISOString();
+      const level = typeof body.level === 'string' ? body.level : 'info';
+      const message = typeof body.message === 'string' ? body.message : '';
+      let dataBlock = '';
+      if (body.data !== undefined) {
+        try {
+          dataBlock = ` :: ${JSON.stringify(body.data)}`;
+        } catch {
+          dataBlock = ` :: ${String(body.data)}`;
+        }
+      }
+      fs.appendFileSync(
+        aiDebugLogPath,
+        `[${timestamp}] [${level.toUpperCase()}] ${message}${dataBlock}\n`,
+        'utf8'
+      );
+      res.json({ ok: true, path: aiDebugLogPath });
+    } catch (error) {
+      res.status(500).json({
+        ok: false,
+        error: error instanceof Error ? error.message : 'No se pudo escribir ai-sculpt-debug.log.',
+      });
+    }
+  });
+
+  app.get('/api/catalog/manifest', (_req: Request, res: Response) => {
+    try {
+      if (!fs.existsSync(partsManifestPath)) {
+        return res.status(404).json({
+          error: 'No existe docs/parts-library/parts_manifest.json.',
+          hint: 'Ejecuta: npm.cmd run catalog:export',
+        });
+      }
+      res.type('application/json').send(fs.readFileSync(partsManifestPath, 'utf8'));
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'No se pudo leer el manifiesto.',
+      });
+    }
+  });
+
+  app.post('/api/catalog/save-render', (req: Request, res: Response) => {
+    const { filename, dataUrl } = (req.body || {}) as {
+      filename?: unknown;
+      dataUrl?: unknown;
+    };
+
+    if (
+      typeof filename !== 'string' ||
+      !/^[a-z0-9][a-z0-9_-]*\.png$/i.test(filename)
+    ) {
+      return res.status(400).json({
+        error: 'filename inválido. Debe ser "<categoria>_<id>.png" sin rutas.',
+      });
+    }
+    if (
+      typeof dataUrl !== 'string' ||
+      !dataUrl.startsWith('data:image/png;base64,')
+    ) {
+      return res.status(400).json({ error: 'dataUrl debe ser un PNG base64.' });
+    }
+
+    const base64 = dataUrl.slice('data:image/png;base64,'.length);
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length < 1000) {
+      return res.status(400).json({ error: 'El PNG recibido está vacío o corrupto.' });
+    }
+    if (buffer.length > 12 * 1024 * 1024) {
+      return res.status(413).json({ error: 'El PNG supera el límite de 12 MB.' });
+    }
+
+    try {
+      fs.mkdirSync(partsRendersDir, { recursive: true });
+      const target = path.join(partsRendersDir, filename);
+      fs.writeFileSync(target, buffer);
+      res.json({
+        ok: true,
+        path: `docs/parts-library/renders/${filename}`,
+        bytes: buffer.length,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'No se pudo guardar el PNG.',
+      });
+    }
+  });
+
+  app.get('/api/catalog/render/:filename', (req: Request, res: Response) => {
+    const filename = String(req.params.filename || '');
+    if (!/^[a-z0-9][a-z0-9_-]*\.png$/i.test(filename)) {
+      return res.status(400).json({ error: 'filename inválido' });
+    }
+    const target = path.join(partsRendersDir, filename);
+    if (!fs.existsSync(target)) {
+      return res.status(404).json({ error: 'Render no encontrado' });
+    }
+    res.sendFile(target);
+  });
+
+  app.get('/api/catalog/renders', (_req: Request, res: Response) => {
+    try {
+      const files = fs.existsSync(partsRendersDir)
+        ? fs
+            .readdirSync(partsRendersDir)
+            .filter((file) => file.toLowerCase().endsWith('.png'))
+            .sort()
+        : [];
+      res.json({ count: files.length, files });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'No se pudo listar renders.',
+      });
+    }
+  });
+
   // Endpoint to query local models installed in Ollama / LM Studio / Llama.cpp when running on local PC
   app.post('/api/ai/local-models', async (req: Request, res: Response) => {
     const { provider, endpointUrl } = req.body || {};
