@@ -6,10 +6,11 @@ import {
   Layers, Palette, Sparkles, Sun, Eye, Maximize2, RotateCw,
   Sliders, Save, Download, Upload, Check, FolderOpen, ArrowLeft,
   SlidersHorizontal, RefreshCw, ZoomIn, ZoomOut, Image as ImageIcon,
-  HelpCircle, Box, Flame, Droplets, Camera
+  HelpCircle, Box, Flame, Droplets, Camera, Search, Globe
 } from 'lucide-react';
 import { BarkType, TreeParams } from '../types/botany';
-import { BARK_TYPE_META, CURATED_BARK_TYPES } from '../data/speciesCatalog';
+import { BARK_TYPE_META, CURATED_BARK_TYPES, SPECIES_CATALOG } from '../data/speciesCatalog';
+import { loadSpeciesTextureManifest, getSpeciesPBRMaps } from '../engine/pbrTextureLoader';
 import {
   getBarkTextures,
   getBarkCanvases,
@@ -128,7 +129,8 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
   const [patternContrast, setPatternContrast] = useState<number>(params.patternContrast ?? 0.55);
   const [wetness, setWetness] = useState<number>(params.wetnessGloss ?? 0.15);
   const [iridescence, setIridescence] = useState<number>(params.iridescenceAmount ?? 0.0);
-  const [emissive, setEmissive] = useState<number>(params.emissiveIntensity ?? 0.0);
+  const isInitialEmissiveBark = params.barkType === 'scifi_biolum_veins' || params.barkType === 'volcanic_magma_crust';
+  const [emissive, setEmissive] = useState<number>(isInitialEmissiveBark ? (params.emissiveIntensity ?? 0.35) : 0.0);
   const [hueShift, setHueShift] = useState<number>(params.hueShift ?? 0);
 
   // Mesh view mode: Cylinder trunk piece vs Shader Sphere
@@ -146,6 +148,47 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
   const [showPhotoPBRModal, setShowPhotoPBRModal] = useState(false);
   const [customPbrSet, setCustomPbrSet] = useState<ProceduralTextureSet | null>(null);
   const [customPackMeta, setCustomPackMeta] = useState<{ id: string; name: string } | null>(null);
+
+  // Real downloaded species textures browser
+  const [libraryTab, setLibraryTab] = useState<'presets' | 'real_species'>('real_species');
+  const [realSpeciesSearch, setRealSpeciesSearch] = useState('');
+  const [realSpeciesList, setRealSpeciesList] = useState<Array<{ id: string; name: string; scientificName: string; barkUrl: string }>>([]);
+  const [loadingRealSpeciesId, setLoadingRealSpeciesId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadSpeciesTextureManifest().then((manifest) => {
+      if (!alive || !manifest) return;
+      const catalogMap = new Map(SPECIES_CATALOG.map((s) => [s.id, s]));
+      const list: Array<{ id: string; name: string; scientificName: string; barkUrl: string }> = [];
+      for (const [id, entry] of Object.entries(manifest)) {
+        if (!entry?.bark) continue;
+        const sp = catalogMap.get(id);
+        list.push({
+          id,
+          name: sp?.name || entry.name || id.replace(/_/g, ' '),
+          scientificName: entry.scientificName || sp?.scientificName || '',
+          barkUrl: entry.bark,
+        });
+      }
+      list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      setRealSpeciesList(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const filteredRealSpecies = useMemo(() => {
+    const q = realSpeciesSearch.trim().toLowerCase();
+    if (!q) return realSpeciesList;
+    return realSpeciesList.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.scientificName.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q)
+    );
+  }, [realSpeciesList, realSpeciesSearch]);
 
   // Saved custom shaders list
   const [savedShaders, setSavedShaders] = useState<CustomSavedBarkShader[]>(() => {
@@ -168,8 +211,9 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
   const trunkMeshRef = useRef<THREE.Mesh | null>(null);
   const currentMaterialRef = useRef<THREE.MeshStandardMaterial | null>(null);
 
-  // Refresh PBR canvases when bark type or colors change
+  // Refresh PBR canvases when procedural bark type or colors change
   useEffect(() => {
+    if (customPbrSet) return;
     const pbrCanvases = getBarkCanvases(selectedBark, 'med_512', colorTrunk, colorSecondary);
     setCanvases({ ...pbrCanvases });
 
@@ -183,7 +227,7 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
     } catch (e) {
       console.warn('Could not generate canvas dataURLs:', e);
     }
-  }, [selectedBark, colorTrunk, colorSecondary]);
+  }, [selectedBark, colorTrunk, colorSecondary, customPbrSet]);
 
   // Setup Three.js scene for the 3D Trunk Chunk
   useEffect(() => {
@@ -359,7 +403,7 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
     onUpdateParam('emissiveIntensity', emissive);
     onUpdateParam('hueShift', hueShift);
 
-    showTempNotice(`Shader "${BARK_TYPE_META[selectedBark]?.label || selectedBark}" aplicado a todo el espécimen`);
+    showTempNotice(`Shader "${customPackMeta?.name || BARK_TYPE_META[selectedBark]?.label || selectedBark}" aplicado a todo el espécimen`);
   };
 
   // Save customized shader to local library
@@ -368,6 +412,7 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
     setCustomPbrSet(null);
     setCustomPackMeta(null);
     setSelectedBark(bKey);
+    setEmissive(bKey === 'scifi_biolum_veins' || bKey === 'volcanic_magma_crust' ? 0.65 : 0);
 
     const d = CURATED_BARK_PRESET_DEFAULTS[bKey];
     if (d) {
@@ -376,6 +421,67 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
       setRoughness(d.roughness);
       setRelief(d.relief);
       setPatternScale(d.patternScale);
+    }
+    onUpdateParam('barkType', bKey);
+    onUpdateParam('useRealTextures', false);
+    if (d) {
+      onUpdateParam('colorTrunk', d.colorTrunk);
+      onUpdateParam('colorAccent', d.colorSecondary);
+      onUpdateParam('barkRoughness', d.roughness);
+      onUpdateParam('barkNormalRelief', d.relief);
+      onUpdateParam('patternScale', d.patternScale);
+    }
+  };
+
+  const handleSelectRealSpeciesBark = async (item: { id: string; name: string; scientificName: string; barkUrl: string }) => {
+    setLoadingRealSpeciesId(item.id);
+    try {
+      const maps = await getSpeciesPBRMaps(item.id, 'bark', {
+        normalStrength: 2.6,
+        makeSeamless: true,
+      });
+      if (!maps) {
+        showTempNotice(`No se pudo cargar la textura real de "${item.name}"`);
+        return;
+      }
+      const albC = maps.map.image as HTMLCanvasElement;
+      const normC = maps.normalMap.image as HTMLCanvasElement;
+      const roughC = maps.roughnessMap.image as HTMLCanvasElement;
+      const aoC = maps.aoMap.image as HTMLCanvasElement;
+
+      const newCanvases: BarkPBRCanvases = {
+        albedoCanvas: albC,
+        normalCanvas: normC,
+        roughnessCanvas: roughC,
+        displacementCanvas: aoC,
+      };
+
+      const customKey = `custom_photo_species_${item.id}`;
+      const pbrTexSet: ProceduralTextureSet = {
+        map: maps.map as THREE.CanvasTexture,
+        normalMap: maps.normalMap,
+        roughnessMap: maps.roughnessMap,
+        displacementMap: maps.aoMap,
+      };
+
+      registerCustomBarkTextures(customKey, pbrTexSet, newCanvases);
+      setCanvases(newCanvases);
+      setMapThumbnails({
+        albedo: albC.toDataURL(),
+        normal: normC.toDataURL(),
+        roughness: roughC.toDataURL(),
+        displacement: aoC.toDataURL(),
+      });
+      setCustomPbrSet(pbrTexSet);
+      setCustomPackMeta({ id: `species_${item.id}`, name: item.name });
+      setSelectedBark(customKey as BarkType);
+      setColorTrunk('#ffffff');
+      setEmissive(0);
+      setRoughness(0.86);
+      setRelief(1.15);
+      showTempNotice(`Textura real de "${item.name}" cargada (4 mapas PBR)`);
+    } finally {
+      setLoadingRealSpeciesId(null);
     }
   };
 
@@ -419,7 +525,21 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
     setIridescence(entry.iridescence);
     setEmissive(entry.emissive);
     setHueShift(entry.hueShift);
-    showTempNotice(`Shader "${entry.name}" cargado en el estudio`);
+
+    onUpdateParam('barkType', entry.baseBarkType);
+    onUpdateParam('useRealTextures', false);
+    onUpdateParam('colorTrunk', entry.colorTrunk);
+    onUpdateParam('colorAccent', entry.colorSecondary);
+    onUpdateParam('barkRoughness', entry.roughness);
+    onUpdateParam('barkNormalRelief', entry.relief);
+    onUpdateParam('patternScale', entry.patternScale);
+    onUpdateParam('patternContrast', entry.patternContrast);
+    onUpdateParam('wetnessGloss', entry.wetness);
+    onUpdateParam('iridescenceAmount', entry.iridescence);
+    onUpdateParam('emissiveIntensity', entry.emissive);
+    onUpdateParam('hueShift', entry.hueShift);
+
+    showTempNotice(`Shader "${entry.name}" cargado y aplicado al espécimen`);
   };
 
   const handleDeleteSavedShader = (id: string, e: React.MouseEvent) => {
@@ -477,15 +597,102 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
       <div className="flex-1 flex overflow-hidden">
         {/* Left Column: Shader Library & Presets */}
         <div className="w-80 border-r border-slate-800/90 bg-[#0a111a] flex flex-col shrink-0 overflow-hidden">
-          <div className="p-3 border-b border-slate-800 bg-[#0e1622] flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
-              Biblioteca de Cortezas
-            </span>
-            <span className="text-[10px] font-mono text-slate-400">{CURATED_BARK_TYPES.length} presets</span>
+          <div className="p-2.5 border-b border-slate-800 bg-[#0e1622] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
+                Biblioteca de Cortezas
+              </span>
+              <span className="text-[10px] font-mono text-slate-400">
+                {libraryTab === 'real_species' ? `${filteredRealSpecies.length} reales` : `${CURATED_BARK_TYPES.length} presets`}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 bg-[#080d14] p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setLibraryTab('real_species')}
+                className={`py-1 px-2 rounded-md text-[10.5px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                  libraryTab === 'real_species'
+                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Globe className="w-3 h-3" />
+                <span>Reales ({realSpeciesList.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLibraryTab('presets')}
+                className={`py-1 px-2 rounded-md text-[10.5px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                  libraryTab === 'presets'
+                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Presets ({CURATED_BARK_TYPES.length})</span>
+              </button>
+            </div>
+            {libraryTab === 'real_species' && (
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={realSpeciesSearch}
+                  onChange={(e) => setRealSpeciesSearch(e.target.value)}
+                  placeholder="Buscar especie real o nombre científico..."
+                  className="w-full bg-[#090f17] border border-slate-700 rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] text-slate-200 placeholder:text-slate-500 outline-none focus:border-emerald-400"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+            {libraryTab === 'real_species' ? (
+              filteredRealSpecies.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  {realSpeciesList.length === 0
+                    ? 'Cargando catálogo de cortezas reales (/textures/manifest.json)...'
+                    : 'No hay especies que coincidan con la búsqueda.'}
+                </div>
+              ) : (
+                filteredRealSpecies.map((item) => {
+                  const isSelected = customPackMeta?.id === `species_${item.id}`;
+                  const isLoading = loadingRealSpeciesId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectRealSpeciesBark(item)}
+                      className={`w-full text-left p-1.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center gap-2.5 ${
+                        isSelected
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100 shadow-sm'
+                          : 'bg-[#101926] border-slate-800/80 text-slate-300 hover:border-slate-600 hover:text-white'
+                      }`}
+                    >
+                      <img
+                        src={item.barkUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        className="w-11 h-11 rounded-lg object-cover border border-slate-700/80 shrink-0 bg-slate-900"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[11.5px] leading-tight line-clamp-1">
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] italic text-slate-400 line-clamp-1">
+                          {item.scientificName}
+                        </div>
+                        <div className="text-[9px] font-mono text-emerald-400/90 mt-0.5">
+                          {isLoading ? 'Generando 4 mapas PBR...' : 'Foto Real .WebP → PBR'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )
+            ) : (
+              <>
             {CURATED_BARK_TYPES.map((bKey) => {
               const meta = BARK_TYPE_META[bKey];
               const isSelected = selectedBark === bKey;
@@ -505,6 +712,9 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
                 </button>
               );
             })}
+
+              </>
+            )}
 
             {/* Custom Saved Shaders Section */}
             {savedShaders.length > 0 && (
@@ -602,7 +812,7 @@ export const CustomBarkShaderStudio: React.FC<Props> = ({
           <div className="absolute top-3 right-3 z-10 bg-[#090f17]/85 backdrop-blur-md border border-slate-800 rounded-xl px-3 py-1.5 shadow-xl text-right">
             <span className="text-[10px] text-slate-400 block uppercase font-mono">Shader Activo</span>
             <span className="text-xs font-bold text-emerald-300">
-              {BARK_TYPE_META[selectedBark]?.label.split('.')[1]?.trim() || selectedBark}
+              {customPackMeta ? `📸 ${customPackMeta.name} (Real PBR)` : (BARK_TYPE_META[selectedBark]?.label.split('.')[1]?.trim() || selectedBark)}
             </span>
           </div>
 
