@@ -9,6 +9,15 @@ import {
 } from '../types/botany';
 import { buildCustomElementFoliageCluster, DEFAULT_CUSTOM_ELEMENT } from './composedElementGenerator';
 import { buildCustomLeafCluster } from './customLeafBuilder';
+import { BOTANICAL_DIMENSIONS_M } from '../utils/metricUnits';
+import { colorizeGeometryGradient, ensureStandardAttributes } from './foliageGeometryUtils';
+
+export {
+  colorizeGeometryGradient,
+  ensureStandardAttributes,
+  getProceduralLeafVenationMaps,
+  safeToNonIndexed,
+} from './foliageGeometryUtils';
 
 export interface FoliageGenOptions {
   foliageType: FoliageType;
@@ -35,75 +44,6 @@ export interface FoliageGenOptions {
   isQueenPalm?: boolean;
   isCoralFanPalm?: boolean;
   rand: () => number;
-}
-
-export function safeToNonIndexed(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (geo.index) {
-    geo.computeVertexNormals();
-    const nonIdx = geo.toNonIndexed();
-    geo.dispose();
-    return nonIdx;
-  }
-  return geo;
-}
-
-export function ensureStandardAttributes(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const nonIdx = safeToNonIndexed(geo);
-  const count = nonIdx.attributes.position.count;
-
-  if (!nonIdx.attributes.normal) {
-    nonIdx.computeVertexNormals();
-  }
-  if (!nonIdx.attributes.uv) {
-    const uvs = new Float32Array(count * 2);
-    const pos = nonIdx.attributes.position;
-    for (let i = 0; i < count; i++) {
-      uvs[i * 2] = pos.getX(i) + 0.5;
-      uvs[i * 2 + 1] = Math.max(0, Math.min(1, pos.getY(i)));
-    }
-    nonIdx.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  }
-  if (!nonIdx.attributes.color) {
-    const cols = new Float32Array(count * 3).fill(1);
-    nonIdx.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  }
-  // Remove any extraneous attributes so mergeGeometries never fails
-  Object.keys(nonIdx.attributes).forEach((attr) => {
-    if (!['position', 'normal', 'uv', 'color'].includes(attr)) {
-      nonIdx.deleteAttribute(attr);
-    }
-  });
-  return nonIdx;
-}
-
-export function colorizeGeometryGradient(
-  geo: THREE.BufferGeometry,
-  colorBottomHex: string | THREE.Color,
-  colorTopHex: string | THREE.Color,
-  rand: () => number,
-  jitter = 0.06
-): void {
-  const pos = geo.attributes.position;
-  geo.computeBoundingBox();
-  const minY = geo.boundingBox ? geo.boundingBox.min.y : 0;
-  const maxY = geo.boundingBox ? geo.boundingBox.max.y : 1;
-  const rangeY = Math.max(0.001, maxY - minY);
-
-  const cBot = new THREE.Color(colorBottomHex);
-  const cTop = new THREE.Color(colorTopHex);
-  const tmp = new THREE.Color();
-  const colors = new Float32Array(pos.count * 3);
-  const patchShift = (rand() - 0.5) * jitter;
-
-  for (let i = 0; i < pos.count; i++) {
-    const t = THREE.MathUtils.clamp((pos.getY(i) - minY) / rangeY, 0, 1);
-    tmp.copy(cBot).lerp(cTop, t);
-    tmp.offsetHSL(patchShift * 0.3, 0, patchShift + (rand() - 0.5) * jitter * 0.5);
-    colors[i * 3] = THREE.MathUtils.clamp(tmp.r, 0, 1);
-    colors[i * 3 + 1] = THREE.MathUtils.clamp(tmp.g, 0, 1);
-    colors[i * 3 + 2] = THREE.MathUtils.clamp(tmp.b, 0, 1);
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
 function resolveSeasonalColors(
@@ -222,7 +162,7 @@ function createContouredLeafBlade(
       }
 
       const y = v * length;
-      const archZ = -Math.pow(v, 1.7) * length * bend * 0.45;
+      const archZ = -Math.pow(v, 1.7) * length * (0.18 + bend * 0.55);
       const foldZ = halfW * 0.22;
 
       // Left edge, Center midrib, Right edge
@@ -274,107 +214,6 @@ function createContouredLeafBlade(
   return ensureStandardAttributes(geo);
 }
 
-let cachedProceduralLeafMaps: { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | null = null;
-
-/**
- * Genera una textura procedural de hoja (nervio central, venas pinnadas y micro-poros)
- * mapeada de borde a borde [0..1] para aplicar sobre el material foliar sin costuras ni repeticiones.
- * El UV de las hojas usa u=0.5 en el nervio central y v=0 en la base -> v=1 en el ápice.
- */
-export function getProceduralLeafVenationMaps(): {
-  map: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
-} {
-  if (cachedProceduralLeafMaps) return cachedProceduralLeafMaps;
-
-  const size = 256;
-  const colCanvas = document.createElement('canvas');
-  colCanvas.width = size;
-  colCanvas.height = size;
-  const ctx = colCanvas.getContext('2d')!;
-
-  const normCanvas = document.createElement('canvas');
-  normCanvas.width = size;
-  normCanvas.height = size;
-  const nCtx = normCanvas.getContext('2d')!;
-
-  const imgCol = ctx.createImageData(size, size);
-  const imgNorm = nCtx.createImageData(size, size);
-  const hMap = new Float32Array(size * size);
-
-  for (let y = 0; y < size; y++) {
-    const v = 1.0 - y / (size - 1); // 0 en pecíolo (abajo) -> 1 en ápice (arriba)
-    for (let x = 0; x < size; x++) {
-      const u = x / (size - 1); // 0 borde izq -> 0.5 nervio central -> 1 borde der
-      const distCenter = Math.abs(u - 0.5) * 2.0; // 0 en el centro -> 1 en el borde
-
-      // 1. Nervio central (se afina hacia la punta)
-      const midribWidth = 0.055 * (1.0 - v * 0.78);
-      const midrib = Math.exp(-Math.pow(distCenter / Math.max(0.008, midribWidth), 2.0));
-
-      // 2. Venas laterales arqueadas saliendo en ángulo de ~42° desde el nervio central
-      const veinCoord = (v - distCenter * 0.42) * 14.0;
-      const veinWave = Math.abs(Math.sin(veinCoord * Math.PI));
-      const lateralVein = Math.pow(1.0 - veinWave, 6.0) * (1.0 - distCenter * 0.65) * (1.0 - v * 0.35);
-
-      // 3. Micro-relieve celular suave
-      const micro = Math.sin(u * 90.0) * Math.cos(v * 90.0) * 0.04;
-
-      const height = Math.min(1.0, 0.48 + midrib * 0.42 + lateralVein * 0.28 + micro);
-      const idx = y * size + x;
-      hMap[idx] = height;
-
-      // Color neutro luminoso (se multiplica por vertexColors verdes/otoñales de cada especie)
-      // Nervios ligeramente más claros y cálidos
-      const veinTint = Math.min(1.0, midrib * 0.65 + lateralVein * 0.45);
-      const r = Math.round(228 + veinTint * 24);
-      const g = Math.round(234 + veinTint * 20);
-      const b = Math.round(212 + veinTint * 12);
-
-      const p = idx * 4;
-      imgCol.data[p] = r;
-      imgCol.data[p + 1] = g;
-      imgCol.data[p + 2] = b;
-      imgCol.data[p + 3] = 255;
-    }
-  }
-
-  // Calcular Normal Map desde hMap
-  const strength = 2.4;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const l = hMap[y * size + Math.max(0, x - 1)];
-      const r = hMap[y * size + Math.min(size - 1, x + 1)];
-      const t = hMap[Math.max(0, y - 1) * size + x];
-      const b = hMap[Math.min(size - 1, y + 1) * size + x];
-      const dx = (r - l) * strength;
-      const dy = (b - t) * strength;
-      const inv = 1.0 / Math.hypot(dx, dy, 1.0);
-      const p = (y * size + x) * 4;
-      imgNorm.data[p] = Math.round(((-dx * inv) * 0.5 + 0.5) * 255);
-      imgNorm.data[p + 1] = Math.round(((-dy * inv) * 0.5 + 0.5) * 255);
-      imgNorm.data[p + 2] = Math.round(((1.0 * inv) * 0.5 + 0.5) * 255);
-      imgNorm.data[p + 3] = 255;
-    }
-  }
-
-  ctx.putImageData(imgCol, 0, 0);
-  nCtx.putImageData(imgNorm, 0, 0);
-
-  const map = new THREE.CanvasTexture(colCanvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.ClampToEdgeWrapping;
-  map.wrapT = THREE.ClampToEdgeWrapping;
-  map.needsUpdate = true;
-
-  const normalMap = new THREE.CanvasTexture(normCanvas);
-  normalMap.wrapS = THREE.ClampToEdgeWrapping;
-  normalMap.wrapT = THREE.ClampToEdgeWrapping;
-  normalMap.needsUpdate = true;
-
-  cachedProceduralLeafMaps = { map, normalMap };
-  return cachedProceduralLeafMaps;
-}
 
 /**
  * Ultra-lightweight 4-triangle arched scale/leaf blade for dense conifer clusters
@@ -455,6 +294,7 @@ function createConiferShootCluster(opts: FoliageGenOptions): THREE.BufferGeometr
   const {
     foliageType,
     scale,
+    density,
     needleLength,
     needleDensity,
     fascicleCount,
@@ -472,7 +312,7 @@ function createConiferShootCluster(opts: FoliageGenOptions): THREE.BufferGeometr
   const { c1, c2 } = resolveSeasonalColors(colorMain, colorTip, season, true, rand);
 
   const lodMult = lod === 'low' ? 0.55 : lod === 'medium' ? 0.85 : lod === 'high' ? 1.12 : 1.38;
-  const shootLen = scale * 0.56;
+  const shootLen = scale * BOTANICAL_DIMENSIONS_M.coniferShootLength;
   const spreadRad = THREE.MathUtils.degToRad(needleSpreadAngle || 42);
 
   // 3D volumetric sub-shoot directions: [yawZ, pitchX, rollY, lengthScale, forwardOffset]
@@ -492,8 +332,12 @@ function createConiferShootCluster(opts: FoliageGenOptions): THREE.BufferGeometr
           [0.42, 0.55, 0.8, 0.78, 0.28], // Lower-right plumed shoot
         ];
 
-  for (let sIdx = 0; sIdx < subShoots.length; sIdx++) {
-    const [yawZ, pitchX, rollY, subScale, fwdOff] = subShoots[sIdx];
+  const densityFactor = (THREE.MathUtils.clamp(density, 1, 8) - 1) / 7;
+  const densitySubShootCount = Math.round(THREE.MathUtils.lerp(3, 5, densityFactor));
+  const activeSubShoots = subShoots.slice(0, densitySubShootCount);
+
+  for (let sIdx = 0; sIdx < activeSubShoots.length; sIdx++) {
+    const [yawZ, pitchX, rollY, subScale, fwdOff] = activeSubShoots[sIdx];
     const curShootLen = shootLen * subScale;
     const shootGroupParts: THREE.BufferGeometry[] = [];
 
@@ -519,7 +363,7 @@ function createConiferShootCluster(opts: FoliageGenOptions): THREE.BufferGeometr
         const t = (i + 0.3) / pairs;
         const yPos = t * curShootLen;
         const profile = Math.sin(Math.pow(t, 0.65) * Math.PI * 0.9 + 0.12);
-        const nLen = scale * 0.14 * needleLength * profile * subScale;
+        const nLen = scale * BOTANICAL_DIMENSIONS_M.coniferNeedleLength * needleLength * profile * subScale;
         const nWidth = scale * 0.016;
 
         for (const side of [-1, 1]) {
@@ -696,17 +540,22 @@ function createBroadleafCluster(
   shapeType: 'lobed' | 'palmate' | 'ovate' | 'lanceolate' | 'ginkgo' | 'heart',
   opts: FoliageGenOptions
 ): THREE.BufferGeometry {
-  const { scale, widthRatio, bend, colorMain, colorTip, season, lod, rand } = opts;
+  const { scale, density, widthRatio, bend, colorMain, colorTip, season, lod, rand } = opts;
   const parts: THREE.BufferGeometry[] = [];
   const { c1, c2 } = resolveSeasonalColors(colorMain, colorTip, season, false, rand);
 
   const lodMult = lod === 'low' ? 0.50 : lod === 'medium' ? 0.88 : lod === 'high' ? 1.25 : 1.65;
-  const leafCount = Math.max(8, Math.round((15 + rand() * 6) * lodMult));
+  const densityMult = THREE.MathUtils.lerp(
+    0.28,
+    1.4,
+    (THREE.MathUtils.clamp(density, 1, 8) - 1) / 7
+  );
+  const leafCount = Math.max(4, Math.round((15 + rand() * 6) * lodMult * densityMult));
   const golden = 2.39996323;
 
   const baseBlade = createContouredLeafBlade(
     shapeType,
-    scale * 0.17,
+    scale * BOTANICAL_DIMENSIONS_M.broadLeafLength,
     widthRatio || 0.65,
     bend || 0.25
   );
@@ -731,9 +580,11 @@ function createBroadleafCluster(
     const sc = 0.78 + rand() * 0.42;
     leaf.scale(sc, sc, sc);
 
-    const yaw = i * golden + (rand() - 0.5) * 0.3;
-    const pitch = 0.42 + t * 0.78 + (rand() - 0.5) * 0.25;
-    const roll = (rand() - 0.5) * 0.45;
+    const yaw = i * golden + (rand() - 0.5) * 0.55;
+    const pitch =
+      (rand() < 0.24 ? Math.PI * (0.56 + rand() * 0.16) : 0.22 + t * 0.58) +
+      (rand() - 0.5) * 0.4;
+    const roll = (rand() - 0.5) * 0.8;
     // Keep petiole attachment strictly INSIDE the central shoot twig (r <= scale * 0.008) so no leaf ever floats!
     const r = scale * 0.006 * (1 - t * 0.4);
     const stemY = t * shootLen * 0.85 + scale * 0.02;
@@ -767,7 +618,12 @@ function createBlossomCluster(opts: FoliageGenOptions): THREE.BufferGeometry {
   const lodMult = lod === 'low' ? 0.45 : lod === 'medium' ? 0.85 : lod === 'high' ? 1.2 : 1.65;
 
   // Build reusable 5-petal 3D flower geometry (botanically proportioned blossoms)
-  const petalBlade = createContouredLeafBlade('ovate', scale * (0.075 + openness * 0.025), 0.72, THREE.MathUtils.lerp(-0.12, 0.32, openness));
+  const petalBlade = createContouredLeafBlade(
+    'ovate',
+    scale * (BOTANICAL_DIMENSIONS_M.blossomPetalLength + openness * 0.015),
+    0.72,
+    THREE.MathUtils.lerp(-0.12, 0.32, openness)
+  );
   const flowerCount = Math.max(6, Math.round(13 * lodMult));
   const golden = 2.39996323;
 
@@ -857,7 +713,7 @@ function createBerryCluster(opts: FoliageGenOptions): THREE.BufferGeometry {
   void cTip;
 
   for (let b = 0; b < berryCount; b++) {
-    const berry = new THREE.IcosahedronGeometry(scale * 0.024, lod === 'ultra' ? 1 : 0);
+    const berry = new THREE.IcosahedronGeometry(scale * BOTANICAL_DIMENSIONS_M.berryRadius, lod === 'ultra' ? 1 : 0);
     const nonIdx = ensureStandardAttributes(berry);
     const ang = (b / berryCount) * Math.PI * 2 + rand() * 0.5;
     // Keep berries clustered tight around the central stem (r <= scale * 0.07) so they never float!
@@ -877,24 +733,27 @@ function createBerryCluster(opts: FoliageGenOptions): THREE.BufferGeometry {
  * Creates Weeping Strands (Willow / Wisteria) with flexible hanging stem and alternating leaves
  */
 function createWeepingStrands(opts: FoliageGenOptions): THREE.BufferGeometry {
-  const { scale, colorMain, colorTip, season, lod, rand } = opts;
+  const { scale, widthRatio, colorMain, colorTip, season, lod, rand } = opts;
   const parts: THREE.BufferGeometry[] = [];
   const { c1, c2 } = resolveSeasonalColors(colorMain, colorTip, season, false, rand);
 
-  const lodMult = lod === 'low' ? 0.5 : lod === 'medium' ? 0.85 : lod === 'high' ? 1.2 : 1.55;
-  const strandCount = Math.max(3, Math.round(5 * lodMult));
-  const baseLeaf = createContouredLeafBlade('lanceolate', scale * 0.13, 0.30, 0.2);
+  const lodMult = lod === 'low' ? 0.5 : lod === 'medium' ? 0.85 : lod === 'high' ? 1.15 : 1.45;
+  const strandCount = Math.max(4, Math.round(6 * lodMult));
+  const leafletW = THREE.MathUtils.clamp(widthRatio || 0.24, 0.14, 0.34);
+  const leafletLength = Math.min(0.07, BOTANICAL_DIMENSIONS_M.broadLeafLength * 0.5);
+  const baseLeaf = createContouredLeafBlade('lanceolate', scale * leafletLength, leafletW, 0.22);
 
   for (let s = 0; s < strandCount; s++) {
-    const strandLen = scale * (1.45 + rand() * 1.10);
-    const ang = (s / strandCount) * Math.PI * 2 + rand() * 0.5;
-    const rad = scale * (0.06 + rand() * 0.16);
+    const strandLen =
+      scale * BOTANICAL_DIMENSIONS_M.coniferShootLength * (0.62 + rand() * 0.43);
+    const ang = (s / strandCount) * Math.PI * 2 + rand() * 0.45;
+    const rad = scale * (0.10 + rand() * 0.26);
     const bx = Math.cos(ang) * rad;
     const bz = Math.sin(ang) * rad;
 
-    // Slender arching twiglet connecting (0,0,0) smoothly down into the weeping strand
+    // Slender arching twiglet connecting (0,0,0) smoothly down into the feathery weeping strand
     const bridgeLen = Math.hypot(bx, bz) + 0.02;
-    const bridgeGeo = new THREE.CylinderGeometry(scale * 0.005, scale * 0.009, bridgeLen, 3, 1);
+    const bridgeGeo = new THREE.CylinderGeometry(scale * 0.004, scale * 0.008, bridgeLen, 3, 1);
     bridgeGeo.rotateZ(Math.PI * 0.5 + 0.32);
     bridgeGeo.translate(bx * 0.5, -bridgeLen * 0.16, bz * 0.5);
     bridgeGeo.rotateY(-ang);
@@ -902,27 +761,36 @@ function createWeepingStrands(opts: FoliageGenOptions): THREE.BufferGeometry {
     colorizeGeometryGradient(bridgeNonIdx, c1, c1, rand, 0.02);
     parts.push(bridgeNonIdx);
 
-    const dropY = -bridgeLen * 0.30;
-    const stemGeo = new THREE.CylinderGeometry(scale * 0.004, scale * 0.008, strandLen, 4, 1);
+    const dropY = -bridgeLen * 0.28;
+    const stemGeo = new THREE.CylinderGeometry(scale * 0.0035, scale * 0.007, strandLen, 3, 1);
     stemGeo.translate(bx, dropY - strandLen * 0.5, bz);
     const stemNonIdx = ensureStandardAttributes(stemGeo);
     colorizeGeometryGradient(stemNonIdx, c1, c2, rand, 0.03);
     parts.push(stemNonIdx);
 
-    const leavesOnStrand = Math.max(8, Math.round(15 * lodMult));
-    for (let i = 0; i < leavesOnStrand; i++) {
-      const t = i / leavesOnStrand;
-      const leaf = baseLeaf.clone();
-      const sc = (1.0 - t * 0.35) * (0.85 + rand() * 0.3);
-      leaf.scale(sc, sc, sc);
-
-      const swayX = Math.sin(t * Math.PI * 2 + s) * scale * 0.025;
-      const m = new THREE.Matrix4().makeTranslation(bx + swayX, -t * strandLen, bz + swayX * 0.5);
-      m.multiply(new THREE.Matrix4().makeRotationY(i * 2.1 + rand() * 0.5));
-      m.multiply(new THREE.Matrix4().makeRotationX(2.35 + (rand() - 0.5) * 0.3)); // point downward
-      leaf.applyMatrix4(m);
-      colorizeGeometryGradient(leaf, c1, c2, rand, 0.06);
-      parts.push(leaf);
+    // Feathery pinnate / distichous leaflet pairs hanging along the slender veil rachis
+    const pairsOnStrand = Math.max(6, Math.round(10 * lodMult));
+    const fanYaw = ang + (rand() - 0.5) * 0.5;
+    for (let pIdx = 0; pIdx < pairsOnStrand; pIdx++) {
+      const t = (pIdx + 0.3) / pairsOnStrand;
+      const swayX = Math.sin(t * Math.PI * 2 + s) * scale * 0.035;
+      const swayZ = Math.cos(t * Math.PI * 1.7 + s) * scale * 0.035;
+      const scBase = (1.05 - t * 0.32) * (0.85 + rand() * 0.28);
+      for (const side of [-1, 1]) {
+        const leaf = baseLeaf.clone();
+        leaf.scale(scBase, scBase, scBase);
+        const m = new THREE.Matrix4().makeTranslation(
+          bx + swayX,
+          dropY - t * strandLen - (side > 0 ? 0.012 * scale : 0),
+          bz + swayZ
+        );
+        m.multiply(new THREE.Matrix4().makeRotationY(fanYaw + (pIdx % 2) * 0.35));
+        m.multiply(new THREE.Matrix4().makeRotationZ(side * (0.78 + (1 - t) * 0.28)));
+        m.multiply(new THREE.Matrix4().makeRotationX(2.15 + (rand() - 0.5) * 0.22));
+        leaf.applyMatrix4(m);
+        colorizeGeometryGradient(leaf, c1, c2, rand, 0.06);
+        parts.push(leaf);
+      }
     }
   }
   baseLeaf.dispose();
@@ -1004,7 +872,7 @@ export function buildRealisticCoconutCrown(
       const yaw = globalFrondIdx * goldenAngle + (rand() - 0.5) * 0.25;
       globalFrondIdx++;
 
-      const frondLen = scale * 2.15 * tier.lenMult * (0.9 + rand() * 0.2);
+      const frondLen = scale * BOTANICAL_DIMENSIONS_M.palmFrondLength * tier.lenMult * (0.9 + rand() * 0.2);
       const pitch0 = tier.startPitch + (rand() - 0.5) * 0.14;
       const droopAmt = tier.droop * bendMult * (0.9 + rand() * 0.2);
       const rollTwist = (rand() - 0.5) * 0.38; // Ligera torsión lateral por el viento

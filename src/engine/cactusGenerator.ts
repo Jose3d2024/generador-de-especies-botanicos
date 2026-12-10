@@ -595,10 +595,24 @@ export function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | 
   if (!geos || geos.length === 0) return null;
   // Optional per-vertex weld mask (aWeldInv): preserved when any geometry carries it, default 0 elsewhere
   const hasWeldMask = geos.some((g) => Boolean(g.attributes.aWeldInv));
+  const hasParentWeldUv = geos.some((g) => Boolean(g.attributes.aParentBarkUv));
   const fillWeldMask = (g: THREE.BufferGeometry) => {
     if (!hasWeldMask) return;
     if (!g.attributes.aWeldInv) {
       g.setAttribute('aWeldInv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+    }
+  };
+  const fillParentWeldUv = (g: THREE.BufferGeometry) => {
+    if (!hasParentWeldUv) return;
+    const count = g.attributes.position.count;
+    if (!g.attributes.aParentBarkUv) {
+      g.setAttribute('aParentBarkUv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    if (!g.attributes.aParentBarkUvValid) {
+      g.setAttribute('aParentBarkUvValid', new THREE.BufferAttribute(new Float32Array(count), 1));
+    }
+    if (!g.attributes.aWeldUvBlend) {
+      g.setAttribute('aWeldUvBlend', new THREE.BufferAttribute(new Float32Array(count), 1));
     }
   };
   const allIndexed = geos.every((g) => Boolean(g.index));
@@ -617,8 +631,9 @@ export function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | 
         g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       }
       fillWeldMask(g);
+      fillParentWeldUv(g);
       for (const attr of Object.keys(g.attributes)) {
-        if (!['position', 'normal', 'uv', 'color', 'aWeldInv'].includes(attr)) {
+        if (!['position', 'normal', 'uv', 'color', 'aWeldInv', 'aParentBarkUv', 'aParentBarkUvValid', 'aWeldUvBlend'].includes(attr)) {
           g.deleteAttribute(attr);
         }
       }
@@ -631,6 +646,21 @@ export function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | 
   const cleaned = geos.map((g) => {
     const maskSrc = g.attributes.aWeldInv ? (g.attributes.aWeldInv as THREE.BufferAttribute).array : null;
     const indexed = Boolean(g.index);
+    const expandAttribute = (name: string, itemSize: number) => {
+      const source = g.attributes[name] as THREE.BufferAttribute | undefined;
+      if (!source) return null;
+      if (indexed && g.index) {
+        const idx = g.index.array;
+        const out = new Float32Array(idx.length * itemSize);
+        for (let k = 0; k < idx.length; k++) {
+          for (let c = 0; c < itemSize; c++) {
+            out[k * itemSize + c] = source.array[idx[k] * itemSize + c];
+          }
+        }
+        return out;
+      }
+      return Float32Array.from(source.array as ArrayLike<number>);
+    };
     const maskExpanded = maskSrc && indexed && g.index
       ? (() => {
           const idx = g.index!.array;
@@ -641,6 +671,9 @@ export function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | 
       : maskSrc
       ? Float32Array.from(maskSrc as ArrayLike<number>)
       : null;
+    const parentBarkUv = expandAttribute('aParentBarkUv', 2);
+    const parentBarkUvValid = expandAttribute('aParentBarkUvValid', 1);
+    const weldUvBlend = expandAttribute('aWeldUvBlend', 1);
     const std = ensureStandardAttributes(g);
     if (hasWeldMask) {
       std.setAttribute(
@@ -651,6 +684,21 @@ export function mergeSafe(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | 
             : new Float32Array(std.attributes.position.count),
           1
         )
+      );
+    }
+    if (hasParentWeldUv) {
+      const count = std.attributes.position.count;
+      std.setAttribute(
+        'aParentBarkUv',
+        new THREE.BufferAttribute(parentBarkUv?.length === count * 2 ? parentBarkUv : new Float32Array(count * 2), 2)
+      );
+      std.setAttribute(
+        'aParentBarkUvValid',
+        new THREE.BufferAttribute(parentBarkUvValid?.length === count ? parentBarkUvValid : new Float32Array(count), 1)
+      );
+      std.setAttribute(
+        'aWeldUvBlend',
+        new THREE.BufferAttribute(weldUvBlend?.length === count ? weldUvBlend : new Float32Array(count), 1)
       );
     }
     return std;

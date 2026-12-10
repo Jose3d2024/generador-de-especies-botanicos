@@ -16,10 +16,15 @@ import {
   DEFAULT_CUSTOM_ELEMENT,
   buildIsolatedTipPreviewGroup,
 } from '../engine/composedElementGenerator';
+import { buildIsolatedSurfacePreviewGroup } from '../engine/composed/surfaces';
+import { buildIsolatedHangingPreviewGroup } from '../engine/composed/hanging';
+import { buildSynthesizedBasalFoliage } from '../engine/composed/tipPrimitives';
+import { buildSmoothCurveTube } from '../engine/composed/shared';
 import {
   buildBotanicalMaterials,
   generateProceduralTree,
 } from '../engine/treeGenerator';
+import { ensureBotanicalAoUv2 } from '../engine/tree/botanicalMaterials';
 
 export type CatalogRenderCategory =
   | 'stem'
@@ -266,11 +271,12 @@ function buildProceduralGroup(
 
 function buildBarkGroup(barkType: string): THREE.Group {
   const geometry = new THREE.CylinderGeometry(0.52, 0.64, 3.4, 64, 24, false);
-  // The bark material uses vertexColors; without a white color attribute the
-  // missing attribute is read as black and the whole sample renders dark.
-  const whiteColors = new Float32Array(geometry.attributes.position.count * 3).fill(1);
-  geometry.setAttribute('color', new THREE.BufferAttribute(whiteColors, 3));
+  ensureBotanicalAoUv2(geometry);
   geometry.computeVertexNormals();
+  // barkMaterial uses vertexColors: true and aWeldInv; supply neutral white colors & zero weld mask
+  const vCount = geometry.attributes.position.count;
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vCount * 3).fill(1.0), 3));
+  geometry.setAttribute('aWeldInv', new THREE.BufferAttribute(new Float32Array(vCount).fill(0.0), 1));
 
   const params: TreeParams = {
     ...DEFAULT_TREE_PARAMS,
@@ -295,8 +301,91 @@ function buildBarkGroup(barkType: string): THREE.Group {
   return group;
 }
 
+function buildBasalGroup(basalType: string): THREE.Group {
+  let s = 9191;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+
+  const el = {
+    ...baseCustomElement('basal', basalType),
+    synthesizedBasalFoliage: basalType as SynthesizedBasalFoliageType,
+  };
+
+  const H = 2.0;
+  const R = 0.22;
+  const stemPts = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.02, H * 0.45, 0.01),
+    new THREE.Vector3(0, H * 0.9, 0),
+  ];
+  const stemCurve = new THREE.CatmullRomCurve3(stemPts);
+
+  const basalParts = buildSynthesizedBasalFoliage(
+    el,
+    H,
+    R,
+    stemCurve,
+    '#4d7c3f',
+    '#2a4a22',
+    '#52a846',
+    '#b6dd8b',
+    '#e88ab4',
+    '#7cc4d6',
+    1.25,
+    rand
+  );
+
+  const group = new THREE.Group();
+
+  // Subtle neutral stub in the center so the basal rosette/blades have clear grounding context
+  const stubGeo = buildSmoothCurveTube(
+    [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, H * 0.28, 0)],
+    R * 0.45,
+    R * 0.32,
+    6,
+    8,
+    '#6e747c',
+    '#8c929a',
+    rand,
+    0,
+    0,
+    true
+  );
+  const stubMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+    metalness: 0.03,
+  });
+  group.add(new THREE.Mesh(stubGeo, stubMat));
+
+  const basalMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.42,
+    metalness: 0.06,
+    side: THREE.DoubleSide,
+  });
+  for (const part of basalParts) {
+    group.add(new THREE.Mesh(part, basalMat));
+  }
+
+  return group;
+}
+
 function buildTonalGroup(tonalMode: string): THREE.Group {
-  const element = baseCustomElement('canopy', 'cloud_bonsai_pads');
+  const isTranslucentMode =
+    tonalMode.includes('translucent') ||
+    tonalMode.includes('crystal') ||
+    tonalMode.includes('jelly') ||
+    tonalMode.includes('glass');
+  const isBiolumMode =
+    tonalMode.includes('biolum') ||
+    tonalMode.includes('nebula') ||
+    tonalMode.includes('magma') ||
+    tonalMode.includes('voronoi') ||
+    tonalMode.includes('thermal');
+
   const params: TreeParams = {
     ...DEFAULT_TREE_PARAMS,
     seed: 20261202,
@@ -304,30 +393,95 @@ function buildTonalGroup(tonalMode: string): THREE.Group {
     foliageType: 'ai_custom_element',
     representationStyle: 'botanical_leaves',
     barkType: 'smooth_ash' as BarkType,
-    colorTrunk: '#7c6a58',
-    colorLeafMain: '#5f9e58',
-    colorLeafTip: '#a9d37f',
-    colorFlower: '#dc9fbe',
-    colorAccent: '#6fc1d1',
+    colorTrunk: '#475569',
+    colorLeafMain: '#1f8a4c',
+    colorLeafTip: '#e6f56c',
+    colorFlower: '#ec4899',
+    colorAccent: '#38bdf8',
     tonalMode: tonalMode as TonalShaderMode,
     windEnabled: false,
-    wetnessGloss: 0.2,
-    iridescenceAmount: 0.2,
+    wetnessGloss: tonalMode === 'velvet_spore_dust' ? 0.05 : 0.38,
+    iridescenceAmount: tonalMode === 'iridescent_chitin' ? 1.0 : 0.45,
+    emissiveIntensity: isBiolumMode ? 1.15 : 0.35,
+    translucency: isTranslucentMode ? 0.68 : 0.15,
+    patternScale: 1.35,
+    patternContrast: 0.85,
     canopyOpacity: 1,
-    leafScale: 1.05,
-    branchCount: 5,
-    levels: 3,
-    height: 3.3,
-    radius: 0.26,
     showRoots: false,
-    customElement: {
-      ...element,
-      stemStructure: 'sympodial_tree',
-      canopyElement: 'cloud_bonsai_pads',
-      lobeCount: 7,
-    },
   };
-  return generateProceduralTree(params, CATALOG_QUALITY, { value: 0 }, 4).group;
+
+  const { barkMaterial, foliageMaterial } = buildBotanicalMaterials(
+    params,
+    { ...CATALOG_QUALITY, textureQuality: 'high_1024' },
+    { value: 0 },
+    4
+  );
+  barkMaterial.dispose();
+
+  // Esculpe una Shader Ball botánica orgánica (esfera principal con pliegues suaves +
+  // corona de 5 pétalos/láminas curvas) con gradiente de vertexColors para que cada
+  // shader tonal GLSL muestre al 100% su relieve, patrón, Fresnel, translucidez o brillo.
+  const cMain = new THREE.Color(params.colorLeafMain);
+  const cTip = new THREE.Color(params.colorLeafTip);
+  const cFlower = new THREE.Color(params.colorFlower);
+  const tmpC = new THREE.Color();
+
+  const applyOrganicVertexColors = (geo: THREE.BufferGeometry, accentWeight = 0.0) => {
+    const pos = geo.attributes.position;
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    const minY = bb.min.y;
+    const spanY = Math.max(1e-4, bb.max.y - minY);
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const yNorm = THREE.MathUtils.clamp((pos.getY(i) - minY) / spanY, 0, 1);
+      tmpC.copy(cMain).lerp(cTip, Math.pow(yNorm, 0.85));
+      if (accentWeight > 0) {
+        tmpC.lerp(cFlower, accentWeight * (0.35 + 0.65 * yNorm));
+      }
+      cols[i * 3] = tmpC.r;
+      cols[i * 3 + 1] = tmpC.g;
+      cols[i * 3 + 2] = tmpC.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  };
+
+  const group = new THREE.Group();
+
+  // 1. Esfera botánica central ligeramente acanalada (como un fruto/cáliz escultórico)
+  const coreGeo = new THREE.SphereGeometry(1.15, 72, 48);
+  const posAttr = coreGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+    const ang = Math.atan2(z, x);
+    const rXZ = Math.hypot(x, z);
+    const flute = 1.0 + 0.065 * Math.sin(ang * 6.0 + y * 1.1) * Math.min(1, rXZ);
+    posAttr.setXYZ(i, x * flute, y * 1.04, z * flute);
+  }
+  coreGeo.computeVertexNormals();
+  applyOrganicVertexColors(coreGeo, 0.15);
+  const coreMesh = new THREE.Mesh(coreGeo, foliageMaterial);
+  coreMesh.position.y = 1.35;
+  group.add(coreMesh);
+
+  // 2. Corona de 5 láminas/pétalos botánicos envolviendo la base para ver bordes, translucidez y silueta
+  for (let p = 0; p < 5; p++) {
+    const ang = (p / 5) * Math.PI * 2;
+    const petalGeo = new THREE.SphereGeometry(0.68, 36, 24);
+    petalGeo.scale(0.82, 1.35, 0.22);
+    petalGeo.computeVertexNormals();
+    applyOrganicVertexColors(petalGeo, 0.55);
+    const petalMesh = new THREE.Mesh(petalGeo, foliageMaterial);
+    petalMesh.position.set(Math.cos(ang) * 1.12, 0.92, Math.sin(ang) * 1.12);
+    petalMesh.rotation.order = 'YXZ';
+    petalMesh.rotation.y = -ang + Math.PI * 0.5;
+    petalMesh.rotation.x = 0.42;
+    group.add(petalMesh);
+  }
+
+  return group;
 }
 
 function buildCatalogGroup(
@@ -343,6 +497,19 @@ function buildCatalogGroup(
       accent: '#7cc4d6',
     });
   }
+  if (category === 'surface') {
+    return buildIsolatedSurfacePreviewGroup(id as SurfaceElementType);
+  }
+  if (category === 'hanging') {
+    return buildIsolatedHangingPreviewGroup(id as HangingElementType, {
+      trunk: '#6e5642',
+      main: '#5cb85c',
+      tip: '#bef264',
+      flower: '#e879a8',
+      accent: '#38bdf8',
+    });
+  }
+  if (category === 'basal') return buildBasalGroup(id);
   if (category === 'bark') return buildBarkGroup(id);
   if (category === 'tonal') return buildTonalGroup(id);
   return buildProceduralGroup(category, id);
@@ -353,8 +520,7 @@ function frameBox(
   box: THREE.Box3,
   azimuthDeg: number,
   elevationDeg: number,
-  zoom: number,
-  padding = 1.25
+  zoom: number
 ): void {
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
@@ -362,7 +528,7 @@ function frameBox(
   const radius = Math.max(0.22, span * 0.5);
 
   const fov = THREE.MathUtils.degToRad(camera.fov);
-  const dist = (radius / Math.sin(fov * 0.5)) * padding / Math.max(0.2, zoom);
+  const dist = (radius / Math.sin(fov * 0.5)) * 1.25 / Math.max(0.2, zoom);
   const az = THREE.MathUtils.degToRad(azimuthDeg);
   const el = THREE.MathUtils.degToRad(elevationDeg);
 
@@ -425,9 +591,8 @@ function composeSheet(
   ctx.lineTo(SHEET, TILE);
   ctx.stroke();
 
-  // Footer band with the canonical ID used by the manifest. ID and category
-  // label sit on separate lines so long IDs never collide with the label.
-  const footerH = 60;
+  // Footer band with the canonical ID used by the manifest.
+  const footerH = 54;
   ctx.fillStyle = 'rgba(7, 13, 21, 0.86)';
   ctx.fillRect(0, SHEET - footerH, SHEET, footerH);
   ctx.strokeStyle = 'rgba(110, 231, 183, 0.45)';
@@ -439,16 +604,16 @@ function composeSheet(
 
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#6ee7b7';
-  ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(id, 24, SHEET - 38);
+  ctx.font = '700 26px "Segoe UI", Arial, sans-serif';
+  ctx.fillText(id, 24, SHEET - footerH / 2);
 
   ctx.fillStyle = '#9fb4c8';
-  ctx.font = '500 13px "Segoe UI", Arial, sans-serif';
+  ctx.font = '500 15px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(
     `${category.toUpperCase()} · ${label || id} · Arborea Parts Library`,
     SHEET - 24,
-    SHEET - 16
+    SHEET - footerH / 2
   );
   ctx.textAlign = 'left';
 
@@ -514,19 +679,17 @@ export function renderCatalogSheet(
       category === 'stem' || category === 'surface' || category === 'hanging';
     const thirdElevation = lateralCategory ? 12 : 62;
     const thirdZoom = lateralCategory ? 1 : 0.86;
-    const framePadding = category === 'basal' ? 1.7 : 1.25;
-    const detailZoom = category === 'basal' ? 0.86 : 1.05;
 
     const angles: Array<[number, number, number, THREE.Box3]> = [
       [0, 8, 1, box],
       [42, 28, 1, box],
       [95, thirdElevation, thirdZoom, box],
-      [-25, 12, detailZoom, detailBox],
+      [-25, 12, 1.05, detailBox],
     ];
 
     const tiles: HTMLCanvasElement[] = [];
     for (const [az, el, zoom, targetBox] of angles) {
-      frameBox(camera, targetBox, az, el, zoom, framePadding);
+      frameBox(camera, targetBox, az, el, zoom);
       renderer.render(scene, camera);
       const tile = document.createElement('canvas');
       tile.width = TILE;

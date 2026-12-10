@@ -1,6 +1,7 @@
 import {
   CustomBotanicalElement,
   SpeciesPreset,
+  TreeParams,
 } from '../../types/botany';
 
 const CUSTOM_ELEMENTS_STORAGE_KEY = 'arborea_custom_elements_v1';
@@ -278,17 +279,24 @@ export function deleteCustomSpeciesFromApp(presetId: string): SpeciesPreset[] {
 
 export type PartModuleType =
   | 'stem'
+  | 'branches'
   | 'canopy'
   | 'surface'
   | 'hanging'
   | 'synthesizedTip'
-  | 'basalFoliage';
+  | 'basalFoliage'
+  | 'flower';
 
 export interface SavedPartModule {
   id: string;
   name: string;
   partType: PartModuleType;
   element: CustomBotanicalElement;
+  treeParamsPatch?: Partial<TreeParams>;
+  socketAnchor?: { x: number; y: number; z: number };
+  socketDirection?: { x: number; y: number; z: number };
+  thumbnailDataUrl?: string;
+  isolatedThumbV2?: boolean;
   createdAt: number;
 }
 
@@ -317,7 +325,12 @@ export function replaceSavedPartModules(next: SavedPartModule[]): SavedPartModul
 export function saveCustomPartModule(
   partName: string,
   partType: PartModuleType,
-  element: CustomBotanicalElement
+  element: CustomBotanicalElement,
+  treeParamsPatch?: Partial<TreeParams>,
+  socketAnchor?: { x: number; y: number; z: number },
+  socketDirection?: { x: number; y: number; z: number },
+  thumbnailDataUrl?: string,
+  isolatedThumbV2?: boolean
 ): SavedPartModule[] {
   try {
     const cleanName = partName.trim() || element.name || 'Parte Modular';
@@ -331,8 +344,13 @@ export function saveCustomPartModule(
         name: cleanName,
         aiNewPartsReport:
           element.aiNewPartsReport ||
-          'Parte modular guardada en la biblioteca para reutilización con IA.',
+          'Pieza modular diseñada en Taller 3D para la biblioteca de partes.',
       },
+      ...(treeParamsPatch ? { treeParamsPatch } : {}),
+      ...(socketAnchor ? { socketAnchor } : { socketAnchor: { x: 0, y: 0, z: 0 } }),
+      ...(socketDirection ? { socketDirection } : { socketDirection: { x: 0, y: 1, z: 0 } }),
+      ...(thumbnailDataUrl ? { thumbnailDataUrl } : {}),
+      ...(isolatedThumbV2 ? { isolatedThumbV2: true } : {}),
       createdAt: Date.now(),
     };
     const next = [newPart, ...existing].slice(0, 100);

@@ -4,6 +4,7 @@ export interface BarkPBRCanvases {
   normalCanvas: HTMLCanvasElement;
   roughnessCanvas: HTMLCanvasElement;
   displacementCanvas: HTMLCanvasElement;
+  aoCanvas: HTMLCanvasElement;
 }
 
 const customBarkCanvasesCache = new Map<string, BarkPBRCanvases>();
@@ -14,7 +15,7 @@ export function getBarkCanvases(
   baseColorHex?: string,
   secondaryColorHex?: string
 ): BarkPBRCanvases {
-  const pbrKey = `bark_pbr_v7_${barkType}_${quality}`;
+  const pbrKey = `bark_pbr_v8_${barkType}_${quality}`;
   const paramKey = `${barkType}_${quality}_${baseColorHex || ''}_${secondaryColorHex || ''}`;
   if (customBarkCanvasesCache.has(paramKey)) {
     return customBarkCanvasesCache.get(paramKey)!;
@@ -45,6 +46,7 @@ export function getBarkCanvases(
     normalCanvas: c,
     roughnessCanvas: c,
     displacementCanvas: c,
+    aoCanvas: c,
   };
 }
 
@@ -54,9 +56,9 @@ export function registerCustomBarkTextures(
   canvases?: BarkPBRCanvases
 ): void {
   setCachedTextureSet(key, textures);
-  setCachedTextureSet(`bark_pbr_v7_${key}_high_1024`, textures);
-  setCachedTextureSet(`bark_pbr_v7_${key}_med_512`, textures);
-  setCachedTextureSet(`bark_pbr_v7_${key}_low_256`, textures);
+  setCachedTextureSet(`bark_pbr_v8_${key}_high_1024`, textures);
+  setCachedTextureSet(`bark_pbr_v8_${key}_med_512`, textures);
+  setCachedTextureSet(`bark_pbr_v8_${key}_low_256`, textures);
   if (canvases) {
     customBarkCanvasesCache.set(key, canvases);
   }
@@ -64,12 +66,66 @@ export function registerCustomBarkTextures(
 
 import * as THREE from 'three';
 import { BarkType, TextureQuality } from '../types/botany';
+import {
+  ProBarkRecipe,
+  loadProBarkRecipeFromRegistry,
+  makeProBarkKey,
+  saveProBarkRecipeToRegistry,
+  synthesizeProBarkCanvases,
+} from './proBarkSynthesizer';
+
+function makeProCanvasTexture(
+  canvas: HTMLCanvasElement,
+  isColor: boolean,
+  repeat: number,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeat, repeat);
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function buildTextureSetFromCanvases(
+  canvases: BarkPBRCanvases,
+  repeat = 1.35,
+  maxAnisotropy = 4
+): ProceduralTextureSet {
+  return {
+    map: makeProCanvasTexture(canvases.albedoCanvas, true, repeat, maxAnisotropy),
+    normalMap: makeProCanvasTexture(canvases.normalCanvas, false, repeat, maxAnisotropy),
+    roughnessMap: makeProCanvasTexture(canvases.roughnessCanvas, false, repeat, maxAnisotropy),
+    displacementMap: makeProCanvasTexture(canvases.displacementCanvas, false, repeat, maxAnisotropy),
+    aoMap: makeProCanvasTexture(canvases.aoCanvas, false, repeat, maxAnisotropy),
+  };
+}
+
+export function synthesizeAndRegisterProBark(
+  recipe: ProBarkRecipe,
+  label?: string,
+  resolution = 512,
+  repeat = 1.35,
+  maxAnisotropy = 4
+): { barkKey: BarkType; label: string; textures: ProceduralTextureSet; canvases: BarkPBRCanvases } {
+  const barkKey = makeProBarkKey(recipe) as BarkType;
+  const resolvedLabel = (label && label.trim()) || `Pro Bark (${recipe.patternMode} #${Math.round(recipe.seed)})`;
+  const canvases = synthesizeProBarkCanvases(recipe, resolution);
+  const textures = buildTextureSetFromCanvases(canvases, repeat, maxAnisotropy);
+  registerCustomBarkTextures(barkKey, textures, canvases);
+  saveProBarkRecipeToRegistry(barkKey, recipe, resolvedLabel);
+  return { barkKey, label: resolvedLabel, textures, canvases };
+}
 
 export interface ProceduralTextureSet {
   map: THREE.CanvasTexture | null;
   normalMap: THREE.CanvasTexture | null;
   roughnessMap: THREE.CanvasTexture | null;
   displacementMap?: THREE.CanvasTexture | null;
+  aoMap?: THREE.CanvasTexture | null;
 }
 
 const textureCache = new Map<string, ProceduralTextureSet>();
@@ -80,6 +136,7 @@ function disposeTextureSet(texSet: ProceduralTextureSet): void {
   texSet.normalMap?.dispose();
   texSet.roughnessMap?.dispose();
   texSet.displacementMap?.dispose();
+  texSet.aoMap?.dispose();
 }
 
 function getCachedTextureSet(key: string): ProceduralTextureSet | undefined {
@@ -282,15 +339,26 @@ export function getBarkTextures(
   secondaryColorHex?: string
 ): ProceduralTextureSet {
   if (quality === 'none') {
-    return { map: null, normalMap: null, roughnessMap: null };
+    return { map: null, normalMap: null, roughnessMap: null, displacementMap: null, aoMap: null };
   }
 
   const directCached = getCachedTextureSet(barkType);
-  if (directCached && (customBarkCanvasesCache.has(barkType) || customBarkCanvasesCache.has(`bark_pbr_v7_${barkType}_${quality}`))) return directCached;
+  if (directCached && (customBarkCanvasesCache.has(barkType) || customBarkCanvasesCache.has(`bark_pbr_v8_${barkType}_${quality}`))) return directCached;
 
-  const key = `bark_pbr_v7_${barkType}_${quality}`;
+  const key = `bark_pbr_v8_${barkType}_${quality}`;
   const cached = getCachedTextureSet(key);
   if (cached && (customBarkCanvasesCache.has(key) || customBarkCanvasesCache.has(barkType))) return cached;
+
+  if (typeof barkType === 'string' && barkType.startsWith('custom_pro_bark_')) {
+    const savedPro = loadProBarkRecipeFromRegistry(barkType);
+    if (savedPro) {
+      const synthSize = getResolution(quality) <= 256 ? 256 : 512;
+      const canvases = synthesizeProBarkCanvases(savedPro.recipe, synthSize);
+      const proTex = buildTextureSetFromCanvases(canvases, 1.35, maxAnisotropy);
+      registerCustomBarkTextures(barkType, proTex, canvases);
+      return proTex;
+    }
+  }
 
   const size = getResolution(quality);
   const heightField = new Float32Array(size * size);
@@ -307,7 +375,7 @@ export function getBarkTextures(
   const roughCtx = roughCanvas.getContext('2d')!;
   const roughData = roughCtx.createImageData(size, size);
 
-  // Compute photorealistic organic PBR heightfield, albedo and roughness for all 16 curated BarkType shaders
+  // Compute organic PBR heightfield, albedo and roughness for curated bark shaders
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
@@ -578,6 +646,39 @@ export function getBarkTextures(
         h = Math.max(0.03, (0.14 + plateau * 0.74 * terraceStep + (plateGrain - 0.5) * 0.14) * (1 - crackMask * 0.88));
         rough = 0.64 + ashWeight * 0.20 + totalCrack * 0.30;
       }
+      // Original pine bark style with elongated, chipped scales and fractal grain
+      else if (barkType === 'pinus_rugged_scales') {
+        const warpU = (fbmT(u, v, 4, 3, 3) - 0.5) * 0.065;
+        const warpV = (fbmT(u + 0.29, v + 0.47, 4, 2, 3) - 0.5) * 0.026;
+        const plates = voronoi2D(u + warpU, v + warpV, 8, 3, 0.86);
+        const flakes = voronoi2D(u + warpU * 0.48 + 0.17, v + warpV * 0.48, 16, 6, 0.83);
+        const fibers = ridgeFbmT(u + warpU * 0.2, v, 52, 9, 3);
+        const micro = fbmT(u, v, 58, 58, 2);
+
+        const plateCrack = 1 - smoothstep(0.018, 0.12, plates.edge);
+        const flakeCrack = (1 - smoothstep(0.014, 0.065, flakes.edge)) * 0.24;
+        const fissure = Math.min(1, plateCrack + flakeCrack);
+        const plateau = smoothstep(0.018, 0.16, plates.edge);
+        const chippedFace = smoothstep(0.34, 0.76, flakes.cellId * 0.66 + fibers * 0.34);
+        const weatheredRidge = smoothstep(0.62, 0.88, plates.cellId * 0.58 + fibers * 0.42);
+
+        const grain = (fibers - 0.5) * 0.095 + (micro - 0.5) * 0.065;
+        const baseR = 0.36 + plates.cellId * 0.14 + grain + chippedFace * 0.045;
+        const baseG = 0.29 + plates.cellId * 0.13 + grain * 0.88 + chippedFace * 0.035;
+        const baseB = 0.22 + plates.cellId * 0.11 + grain * 0.72 + chippedFace * 0.025;
+        const ridgeR = baseR * (1 - weatheredRidge * 0.34) + 0.64 * weatheredRidge * 0.34;
+        const ridgeG = baseG * (1 - weatheredRidge * 0.34) + 0.53 * weatheredRidge * 0.34;
+        const ridgeB = baseB * (1 - weatheredRidge * 0.34) + 0.43 * weatheredRidge * 0.34;
+
+        shadeR = ridgeR * (1 - fissure * 0.72) + 0.12 * fissure;
+        shadeG = ridgeG * (1 - fissure * 0.72) + 0.075 * fissure;
+        shadeB = ridgeB * (1 - fissure * 0.72) + 0.05 * fissure;
+        h = Math.max(
+          0.035,
+          Math.min(1, (0.18 + plateau * 0.48 + flakes.edge * 0.12 + grain * 0.24) * (1 - plateCrack * 0.62))
+        );
+        rough = 0.88 + fissure * 0.08 + micro * 0.02;
+      }
       // 7. Pino Silvestre con Placas Grises y Escamas Ámbar-Salmón Vivas (Pinus sylvestris)
       else if (barkType === 'orange_fissure_pine' || barkType === 'volcanic_magma_crust') {
         const warpU = (fbmT(u, v, 4, 3, 3) - 0.5) * 0.08;
@@ -661,6 +762,142 @@ export function getBarkTextures(
         shadeG = corkG * (1 - crack * 0.76) + 0.07 * (crack * 0.76);
         shadeB = corkB * (1 - crack * 0.76) + 0.05 * (crack * 0.76);
         rough = 0.92 + crack * 0.06;
+      }
+      // 10b. Corteza Milenaria de Ahuehuete / Árbol del Tule (Taxodium mucronatum)
+      // — 100% Tileable. Built with Substance Designer / Blender procedural principles:
+      //   • Elongated vertical bark strips (Tile Generator style) with per-strip random height & bevel tilt
+      //   • Gentle low-frequency Directional Warp (taut vertical fibres, no curly-noodle distortion)
+      //   • Wood knots with Vector Warp flow pushing adjacent bark fibres around the knot + polar rings
+      //   • Edge breakup / chipping (Slope Blur emulation) + fine dry wood micro-grain
+      //   • Photo-matched Gradient Map: weathered ash-silver crests, warm ochre inner fibres, deep umber crevices
+      else if (barkType === 'tule_ancient_cypress') {
+        // 1. Wood Knots (2 staggered tileable knots) + Vector Warp pushing bark fibres around them
+        let knotWarpU = 0;
+        let knotBulge = 0;
+        let knotRings = 0;
+        const knots = [
+          { ku: 0.28, kv: 0.34, rx: 0.085, ry: 0.14 },
+          { ku: 0.76, kv: 0.72, rx: 0.070, ry: 0.12 },
+        ];
+        for (let k = 0; k < knots.length; k++) {
+          let du = u - knots[k].ku;
+          let dv = v - knots[k].kv;
+          if (du > 0.5) du -= 1.0;
+          if (du < -0.5) du += 1.0;
+          if (dv > 0.5) dv -= 1.0;
+          if (dv < -0.5) dv += 1.0;
+          const nx = du / knots[k].rx;
+          const ny = dv / knots[k].ry;
+          const dist2 = nx * nx + ny * ny;
+          if (dist2 < 4.5) {
+            const gauss = Math.exp(-dist2 * 0.95);
+            // Vector Warp: push vertical fibres outward around the knot center
+            knotWarpU += -nx * gauss * 0.036;
+            knotBulge += gauss * 0.22;
+            const rPolar = Math.sqrt(dist2);
+            const ringWave = 0.5 + 0.5 * Math.sin(rPolar * 18.0 + (fbmT(u, v, 8, 8, 2) - 0.5) * 2.2);
+            knotRings += ringWave * Math.exp(-dist2 * 2.4) * 0.42;
+          }
+        }
+
+        // 2. Gentle low-frequency Directional Warp (keeps fibres taut and vertical, never squiggly)
+        const dirWarpU = (fbmT(u, v, 3, 2, 3) - 0.5) * 0.038 + knotWarpU;
+        const edgeChipWarp = (fbmT(u + 0.29, v + 0.61, 16, 6, 2) - 0.5) * 0.010;
+        const uW = u + dirWarpU + edgeChipWarp;
+
+        // 3. Elongated vertical bark strips (Tile Generator: 22 columns in X, staggered in Y)
+        //    with per-strip Flood-Fill-style random height, bevel tilt, and peeled strip ends
+        const stripCols = 22;
+        const uStrip = ((uW * stripCols) % stripCols + stripCols) % stripCols;
+        const colIdx = Math.floor(uStrip);
+        const colFrac = uStrip - colIdx;
+        // Deterministic per-column hashes (tileable across colIdx 0..stripCols-1)
+        const colHash1 = Math.abs(Math.sin(colIdx * 127.1 + 31.7) * 43758.5453) % 1;
+        const colHash2 = Math.abs(Math.sin(colIdx * 269.5 + 183.3) * 43758.5453) % 1;
+        const colTilt = (colHash2 - 0.5) * 0.35;
+
+        // Staggered vertical strip segments (2..3 long strips per column with sharp peeled ends)
+        const vSegs = 2;
+        const vOff = (v * vSegs + colHash1 * 1.7) % vSegs;
+        const segIdx = Math.floor(vOff);
+        const segFrac = vOff - segIdx;
+        const stripRandH = Math.abs(Math.sin((colIdx * 19.3 + segIdx * 73.1) * 43.7) * 9157.3) % 1;
+
+        // Cross-section profile of each bark ribbon: sharp vertical fissure at edges + subtle bevel tilt
+        const edgeDist = Math.min(colFrac, 1.0 - colFrac);
+        const stripProfile = smoothstep(0.02, 0.22, edgeDist) * (0.78 + colTilt * (colFrac - 0.5));
+        // Peeled horizontal/diagonal tear at the bottom of each vertical strip
+        const peelCut = smoothstep(0.0, 0.08, segFrac) * smoothstep(1.0, 0.90, segFrac);
+        const primaryStrip = stripProfile * (0.58 + stripRandH * 0.42) * (0.72 + peelCut * 0.28);
+
+        // 4. Secondary overlapping shredded fibrous cords + Slope-Blur edge chipping
+        const macroFissures = ridgeFbmT(uW, v, 8, 1, 3);
+        const fineFibres = ridgeFbmT(uW + 0.07, v, 44, 2, 3);
+        const microGrain = fbmT(uW, v, 96, 6, 2);
+        const chipMask = fbmT(u + 0.43, v + 0.17, 24, 14, 2);
+        const edgeBreakup = (1.0 - smoothstep(0.35, 0.72, chipMask)) * (1.0 - edgeDist * 1.6) * 0.18;
+
+        const rawH =
+          primaryStrip * 0.46 +
+          macroFissures * 0.26 +
+          fineFibres * 0.20 +
+          microGrain * 0.08 +
+          knotBulge +
+          knotRings * 0.35 -
+          Math.max(0, edgeBreakup);
+        h = Math.max(0.03, Math.min(1.0, rawH));
+
+        // 5. Photo-matched Gradient Map with domain-warped organic tonal variation (zero repeating light dots)
+        const deepCrevice = 1.0 - smoothstep(0.14, 0.44, primaryStrip * 0.55 + macroFissures * 0.45);
+        const patchWarpV = (fbmT(u, v, 4, 4, 2) - 0.5) * 0.24;
+        const ochreZone = smoothstep(0.34, 0.74, fbmT(uW + 0.19, v + patchWarpV + 0.51, 2, 2, 3));
+        const silverRidge = smoothstep(0.52, 0.86, h) * (0.65 + 0.35 * fbmT(uW + 0.41, v + patchWarpV, 3, 2, 2)) * (1.0 - ochreZone * 0.42);
+        const subtleMoss = smoothstep(0.68, 0.88, fbmT(u + 0.61, v + 0.23, 6, 6, 3)) * deepCrevice * 0.32;
+        const grainVar = (microGrain - 0.5) * 0.08 + (stripRandH - 0.5) * 0.05;
+
+        // Warm luminous cinnamon-earth mid-tone bark (#8a694e)
+        let r = 0.56 + grainVar;
+        let g = 0.43 + grainVar * 0.88;
+        let b = 0.32 + grainVar * 0.76;
+
+        // Warm golden-ochre / cinnamon exposed inner fibrous wood
+        const ochreAmt = ochreZone * (1.0 - deepCrevice * 0.65) * 0.55;
+        r = r * (1 - ochreAmt) + 0.67 * ochreAmt;
+        g = g * (1 - ochreAmt) + 0.51 * ochreAmt;
+        b = b * (1 - ochreAmt) + 0.35 * ochreAmt;
+
+        // Warm light beige-wood outer crests (#b8a692 .. #c4b3a0)
+        const silverAmt = silverRidge * 0.78;
+        r = r * (1 - silverAmt) + 0.75 * silverAmt;
+        g = g * (1 - silverAmt) + 0.68 * silverAmt;
+        b = b * (1 - silverAmt) + 0.60 * silverAmt;
+
+        // Lighter exposed wood tone on knot rings
+        if (knotRings > 0.02) {
+          const kAmt = Math.min(0.6, knotRings * 0.85);
+          r = r * (1 - kAmt) + 0.62 * kAmt;
+          g = g * (1 - kAmt) + 0.48 * kAmt;
+          b = b * (1 - kAmt) + 0.34 * kAmt;
+        }
+
+        // Warm dark reddish-brown crevices (#47281c, never cold black)
+        const crevAmt = deepCrevice * 0.58;
+        r = r * (1 - crevAmt) + 0.30 * crevAmt;
+        g = g * (1 - crevAmt) + 0.18 * crevAmt;
+        b = b * (1 - crevAmt) + 0.12 * crevAmt;
+
+        // Subtle cavity moss in deepest damp fissures
+        if (subtleMoss > 0.01) {
+          r = r * (1 - subtleMoss) + 0.24 * subtleMoss;
+          g = g * (1 - subtleMoss) + 0.34 * subtleMoss;
+          b = b * (1 - subtleMoss) + 0.17 * subtleMoss;
+        }
+
+        shadeR = r;
+        shadeG = g;
+        shadeB = b;
+        // High matte roughness (0.84 on weathered silver ridges .. 0.97 in crevices)
+        rough = 0.84 + deepCrevice * 0.12 + subtleMoss * 0.04;
       }
       // 10. Madera de Cedro y Ciprés en Tiras Fibrilares (Thuja / Sequoia) — 100% Tileable
       else if (barkType === 'stringybark_cedar' || barkType === 'fibrous_redwood') {
@@ -882,7 +1119,10 @@ export function getBarkTextures(
       heightField[idx] = h;
 
       // Bake subtle physical crevice Ambient Occlusion into albedo so plate edges & fissures have real depth
-      const creviceAO = 0.74 + 0.26 * smoothstep(0.08, 0.50, h);
+      const creviceAO =
+        barkType === 'tule_ancient_cypress'
+          ? 0.74 + 0.26 * smoothstep(0.06, 0.58, h)
+          : 0.74 + 0.26 * smoothstep(0.08, 0.50, h);
       const pIdx = idx * 4;
       albedoData.data[pIdx] = Math.max(0, Math.min(255, Math.round(shadeR * creviceAO * 255)));
       albedoData.data[pIdx + 1] = Math.max(0, Math.min(255, Math.round(shadeG * creviceAO * 255)));
@@ -912,8 +1152,16 @@ export function getBarkTextures(
   dispCanvas.height = size;
   const dispCtx = dispCanvas.getContext('2d')!;
   const dispData = dispCtx.createImageData(size, size);
+  const aoMapCanvas = document.createElement('canvas');
+  aoMapCanvas.width = size;
+  aoMapCanvas.height = size;
+  const aoMapCtx = aoMapCanvas.getContext('2d')!;
+  const aoMapData = aoMapCtx.createImageData(size, size);
 
-  const strength = 5.2;
+  const isTuleAncientNorm = barkType === 'tule_ancient_cypress';
+  const isPineScaleNorm = barkType === 'pinus_rugged_scales';
+  const strength = isTuleAncientNorm ? 2.4 : isPineScaleNorm ? 3.0 : 5.2;
+  const anisoY = isTuleAncientNorm ? 0.32 : isPineScaleNorm ? 0.65 : 1.0;
 
   for (let y = 0; y < size; y++) {
     const yPrev = (y - 1 + size) % size;
@@ -934,7 +1182,7 @@ export function getBarkTextures(
 
       // Full 3x3 Sobel derivatives
       const dx = ((tl + 2 * l + bl) - (tr + 2 * r + br)) * 0.25 * strength;
-      const dy = ((tl + 2 * t + tr) - (bl + 2 * b + br)) * 0.25 * strength;
+      const dy = ((tl + 2 * t + tr) - (bl + 2 * b + br)) * 0.25 * strength * anisoY;
       const dz = 1.0;
       const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
 
@@ -949,10 +1197,19 @@ export function getBarkTextures(
       dispData.data[pIdx + 1] = dVal;
       dispData.data[pIdx + 2] = dVal;
       dispData.data[pIdx + 3] = 255;
+
+      const neighborHeight = (tl + t + tr + l + r + bl + b + br) * 0.125;
+      const cavity = Math.max(0, Math.min(0.48, (neighborHeight - c) * 3.2));
+      const aoVal = Math.round((1 - cavity) * 255);
+      aoMapData.data[pIdx] = aoVal;
+      aoMapData.data[pIdx + 1] = aoVal;
+      aoMapData.data[pIdx + 2] = aoVal;
+      aoMapData.data[pIdx + 3] = 255;
     }
   }
   normalCtx.putImageData(normalData, 0, 0);
   dispCtx.putImageData(dispData, 0, 0);
+  aoMapCtx.putImageData(aoMapData, 0, 0);
 
   const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -975,7 +1232,12 @@ export function getBarkTextures(
   displacementMap.wrapT = THREE.RepeatWrapping;
   displacementMap.anisotropy = maxAnisotropy;
 
-  const result = { map, normalMap, roughnessMap, displacementMap };
+  const aoMap = new THREE.CanvasTexture(aoMapCanvas);
+  aoMap.wrapS = THREE.RepeatWrapping;
+  aoMap.wrapT = THREE.RepeatWrapping;
+  aoMap.anisotropy = maxAnisotropy;
+
+  const result = { map, normalMap, roughnessMap, displacementMap, aoMap };
   setCachedTextureSet(key, result);
 
   const canvasesObj = {
@@ -983,6 +1245,7 @@ export function getBarkTextures(
     normalCanvas,
     roughnessCanvas: roughCanvas,
     displacementCanvas: dispCanvas,
+    aoCanvas: aoMapCanvas,
   };
   const paramKey = `${barkType}_${quality}_${baseColorHex || ''}_${secondaryColorHex || ''}`;
   customBarkCanvasesCache.set(barkType, canvasesObj);
@@ -999,7 +1262,7 @@ export function getFoliageTextures(
     return { map: null, normalMap: null, roughnessMap: null };
   }
 
-  const key = `foliage_vein_v3_${quality}`;
+  const key = `foliage_vein_v4_${quality}`;
   const cached = getCachedTextureSet(key);
   if (cached) return cached;
 
@@ -1017,40 +1280,56 @@ export function getFoliageTextures(
   const nCtx = normalCanvas.getContext('2d')!;
   const nData = nCtx.createImageData(size, size);
 
-  // Pass 1: Build botanical leaf venation heightfield (midrib + arched secondary veins + Voronoi reticulated micro-veins)
+  // Pass 1: Build crisp botanical leaf venation (central midrib + 7 arched lateral veins + lamina pockets + micro-veins)
   for (let y = 0; y < size; y++) {
-    const v = y / size;
+    const v = 1.0 - y / (size - 1); // 0 = base (petiole), 1 = apex (tip)
     for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const distMid = Math.abs(u - 0.5) * 2;
-      const midrib = Math.exp(-distMid * 20) * (1.0 - v * 0.35);
-      // Curved secondary lateral veins arching gently toward leaf tip
-      const veinWarp = (fbmT(u, v, 6, 6, 2) - 0.5) * 0.04;
-      const archV = v - Math.pow(distMid, 0.88) * 0.48 + veinWarp;
-      const secVein =
-        Math.pow(Math.abs(Math.sin(archV * Math.PI * 6)), 14) *
-        smoothstep(0.02, 0.12, distMid) *
-        (1.0 - distMid * 0.55) * 0.7;
-      // Reticulated tertiary micro-venation (cellular Voronoi web)
-      const retic = voronoi2D(u + veinWarp, v + veinWarp, 18, 22, 0.85);
-      const microVein = (1.0 - smoothstep(0.0, 0.10, retic.edge)) * 0.14;
-      const waxyCell = (fbmT(u, v, 36, 36, 2) - 0.5) * 0.08;
+      const u = x / (size - 1); // 0 = left edge, 0.5 = midrib, 1 = right edge
+      const distMid = Math.abs(u - 0.5) * 2.0;
 
-      const h = Math.min(1, Math.max(0, 0.28 + midrib * 0.46 + secVein * 0.24 + microVein * 0.14 + waxyCell));
+      // 1. Central midrib tapering smoothly from petiole to tip
+      const midribW = 0.045 * (1.0 - v * 0.72) + 0.010;
+      const midrib = Math.exp(-Math.pow(distMid / midribW, 2.0));
+
+      // 2. Arched pinnate secondary veins (7 pairs fanning upward toward tip)
+      const veinWarp = (fbmT(u, v, 4, 4, 2) - 0.5) * 0.035;
+      const archV = v - Math.pow(distMid, 0.90) * 0.44 + veinWarp;
+      const veinPhase = Math.abs(Math.sin(archV * Math.PI * 7.0));
+      const secVein =
+        Math.pow(1.0 - veinPhase, 7.0) *
+        smoothstep(0.02, 0.10, distMid) *
+        (1.0 - distMid * 0.35) *
+        (1.0 - v * 0.25);
+
+      // Subtle inter-vein lamina pillowing (gives realistic 3D quilted leaf feel)
+      const pillow = Math.sin(veinPhase * Math.PI) * 0.10 * (1.0 - distMid * 0.4);
+
+      // 3. Fine cellular reticulation & chlorophyll mottle
+      const retic = voronoi2D(u + veinWarp, v + veinWarp, 16, 20, 0.82);
+      const microVein = (1.0 - smoothstep(0.0, 0.11, retic.edge)) * 0.22;
+      const mottle = (fbmT(u, v, 8, 8, 2) - 0.5) * 0.14;
+      const marginShade = smoothstep(0.76, 1.0, distMid) * 0.14;
+
+      const h = Math.min(1, Math.max(0, 0.30 + midrib * 0.45 + secVein * 0.28 + pillow + microVein * 0.12));
       heightField[y * size + x] = h;
 
-      const lum = Math.min(1, 0.80 + midrib * 0.10 + secVein * 0.05 + microVein * 0.02 + waxyCell * 0.4);
+      // Warm pale veins over richer shaded lamina (multiplied by species vertexColors)
+      const veinHighlight = Math.min(1.0, midrib * 0.95 + secVein * 0.72 + microVein * 0.22);
+      const baseLum = Math.max(0.56, Math.min(0.92, 0.74 + mottle - marginShade - pillow * 0.35));
+      const rLum = Math.min(1.0, baseLum + veinHighlight * 0.26);
+      const gLum = Math.min(1.0, baseLum + veinHighlight * 0.24);
+      const bLum = Math.min(1.0, baseLum * 0.93 + veinHighlight * 0.14);
+
       const pIdx = (y * size + x) * 4;
-      const c = Math.round(lum * 255);
-      imgData.data[pIdx] = c;
-      imgData.data[pIdx + 1] = c;
-      imgData.data[pIdx + 2] = c;
+      imgData.data[pIdx] = Math.round(rLum * 255);
+      imgData.data[pIdx + 1] = Math.round(gLum * 255);
+      imgData.data[pIdx + 2] = Math.round(bLum * 255);
       imgData.data[pIdx + 3] = 255;
     }
   }
 
   // Pass 2: Full 3x3 Sobel normal map over vein heightfield for crisp waxy leaf relief
-  const leafNormalStrength = 1.5;
+  const leafNormalStrength = 3.0;
   for (let y = 0; y < size; y++) {
     const yPrev = (y - 1 + size) % size;
     const yNext = (y + 1) % size;

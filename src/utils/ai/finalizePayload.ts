@@ -223,8 +223,17 @@ export function finalizeAiPlantDesignPayload(
     return s < 0.32 || (l > 0.72 && s < 0.48);
   };
 
-  // Preserve confirmed Step-1 3-tone gradient palette (filtering sky blue on trees) & VLM-chosen colors
   const isValidHex = (h?: string): boolean => Boolean(h && /^#[0-9a-f]{6}$/i.test(h.trim()));
+
+  const isDullBgGreenHex = (hex?: string): boolean => {
+    if (!isValidHex(hex)) return false;
+    const h = hex!.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16) || 0;
+    const g = parseInt(h.slice(2, 4), 16) || 0;
+    const b = parseInt(h.slice(4, 6), 16) || 0;
+    return g > r + 8 && g >= b && Math.max(r, g, b) < 130;
+  };
+
   const useVlmColors = !isLocalFallbackResult && isValidHex(aiParams.colorLeafMain);
   const idColors = confirmedIdentification?.trueColors;
   const routerColors = idBlueprint?.colors;
@@ -267,15 +276,27 @@ export function finalizeAiPlantDesignPayload(
       : routerColors?.colorAccent || idColors?.accent || vfNow.colorAccent;
   }
 
+  // Prioritize vivid flower/cap color from the photo palette over dull olive/moss greens on flowers & mushrooms
+  if (activeKingdom === 'flower' || activeKingdom === 'fungus_mushroom') {
+    const vividCandidate =
+      (Array.isArray(vfNow.extractedMultiPalette) &&
+      vfNow.extractedMultiPalette.length > 0 &&
+      isValidHex(vfNow.extractedMultiPalette[0]) &&
+      !isDullBgGreenHex(vfNow.extractedMultiPalette[0])
+        ? vfNow.extractedMultiPalette[0]
+        : null) ||
+      (isValidHex(vfNow.colorUpper) && !isDullBgGreenHex(vfNow.colorUpper)
+        ? vfNow.colorUpper
+        : null);
+    if (vividCandidate && (!isValidHex(aiParams.colorFlower) || isDullBgGreenHex(aiParams.colorFlower))) {
+      aiParams.colorFlower = vividCandidate;
+    }
+    if (vividCandidate && isDullBgGreenHex(aiParams.colorLeafMain)) {
+      aiParams.colorLeafMain = vividCandidate;
+    }
+  }
+
   // Filter out dull background olive/moss green from accent/palette on non-green floral/xeno/chalice crowns
-  const isDullBgGreenHex = (hex?: string): boolean => {
-    if (!isValidHex(hex)) return false;
-    const h = hex!.replace('#', '');
-    const r = parseInt(h.slice(0, 2), 16) || 0;
-    const g = parseInt(h.slice(2, 4), 16) || 0;
-    const b = parseInt(h.slice(4, 6), 16) || 0;
-    return g > r + 8 && g >= b && Math.max(r, g, b) < 130;
-  };
   const isWarmOrVividFloralHead =
     (activeKingdom === 'flower' ||
       activeKingdom === 'alien_crystal_xeno' ||
@@ -956,6 +977,36 @@ export function finalizeAiPlantDesignPayload(
 
   sanitizeSynthesizedPartsAndShaders(rawCustomEl, aiParams, vfNow, kMeta);
 
+  // Hongos / colonias de setas: proporciones compactas, sin pencas basales y sin tronco negro puro
+  if (activeKingdom === 'fungus_mushroom') {
+    const baseHeight = Number(aiParams.height ?? bpNow.aspectRatio * 3.4) || 1.2;
+    aiParams.height = Number(Math.min(1.8, Math.max(0.9, baseHeight)).toFixed(2));
+    rawCustomEl.synthesizedBasalFoliage = 'none';
+
+    const hexToRgb = (hex: string) => ({
+      r: parseInt(hex.slice(1, 3), 16),
+      g: parseInt(hex.slice(3, 5), 16),
+      b: parseInt(hex.slice(5, 7), 16),
+    });
+    const trunkHex = aiParams.colorTrunk;
+    const isPureBlack = typeof trunkHex === 'string' && isValidHex(trunkHex) &&
+      (() => {
+        const { r, g, b } = hexToRgb(trunkHex);
+        return r + g + b <= 6;
+      })();
+    const flowerMix = aiParams.colorFlower || vfNow.colorFlower;
+    if (isPureBlack && typeof trunkHex === 'string' && isValidHex(trunkHex) && typeof flowerMix === 'string' && isValidHex(flowerMix)) {
+      const trunk = hexToRgb(trunkHex);
+      const flower = hexToRgb(flowerMix);
+      const mix = (a: number, b: number) => Math.round(a * 0.65 + b * 0.35);
+      aiParams.colorTrunk =
+        '#' +
+        [mix(trunk.r, flower.r), mix(trunk.g, flower.g), mix(trunk.b, flower.b)]
+          .map((c) => c.toString(16).padStart(2, '0'))
+          .join('');
+    }
+  }
+
   const customElId = `el_ai_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
   const customPresetId = `ai_species_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
 
@@ -973,6 +1024,8 @@ export function finalizeAiPlantDesignPayload(
       ...prepared.photoSculptData,
       photoEnvelopeStrength: reconstructFromPhoto ? 0.78 : 0.0,
     },
+    trunkCurvePoints: prepared.photoSculptData.trunkCurvePoints,
+    trunkLeanAngle: prepared.photoSculptData.trunkLeanAngle,
   });
 
   // Guard against false-positive hanging filaments on non-weeping bonsai/trees/flowers/succulents
@@ -1032,6 +1085,8 @@ export function finalizeAiPlantDesignPayload(
           ...prepared.photoSculptData,
           photoEnvelopeStrength: 0.78,
         },
+        trunkCurvePoints: prepared.photoSculptData.trunkCurvePoints,
+        trunkLeanAngle: prepared.photoSculptData.trunkLeanAngle,
         aiNewPartsReport: useDirectPhotoMesh
           ? `Reconstrucción 3D multi-intervalo desde la foto (Flood-Fill HD + ${sliceCountLabel} cortes + ${prepared.photoSculptData.maxBranchColumns ?? 1} columnas + mapa de color ${colorGridLabel}). ${sanitizedBaseElement.aiNewPartsReport || ''}`.trim()
           : `Modo Híbrido IA + Foto: esqueleto "${sanitizedBaseElement.stemStructure}" + copa "${sanitizedBaseElement.canopyElement}" moldeados por la envolvente 3D (${sliceCountLabel} cortes, ${prepared.photoSculptData.maxBranchColumns ?? 1} columnas) y color real ${colorGridLabel} en follaje. ${sanitizedBaseElement.aiNewPartsReport || ''}`.trim(),

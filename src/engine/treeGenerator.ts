@@ -1,15 +1,13 @@
 import * as THREE from 'three';
+import { BOTANICAL_DIMENSIONS_M, getMetricLeafScale } from '../utils/metricUnits';
 
 import {
   TreeParams,
   QualitySettings,
-  MeshStats,
-  TonalShaderMode,
   ProceduralBranchNodeInfo,
 } from '../types/botany';
 
 import {
-  ensureStandardAttributes,
   generateFoliageCluster,
   createSucculentBlade,
   FoliageGenOptions,
@@ -17,7 +15,6 @@ import {
 
 import {
   generateCactusGeometry,
-  mergeSafe,
 } from './cactusGenerator';
 
 import {
@@ -50,7 +47,6 @@ import {
 import {
   applyFreehandSplineDeformation,
   applyPruningAndShadeCulling,
-  generatePhysicsVines,
 } from './sculptingVineTools';
 
 import {
@@ -58,19 +54,21 @@ import {
   buildRealisticWoodLimbTube,
   buildSculptedWoodKnotAndVeterancyMeshes,
   buildWeldedRootExtensions,
+  ChildBranchSocket,
   createBlankSculptConfig,
   createSynchronizedRootSpecs,
   generateCustomSculptTreeGeometries,
   GeneratedSculptTreeGeometries,
   ParentWeldInfo,
+  ParentWeldUvFrame,
   RootButtressSpec,
   WoodKnotSpec,
 } from './sculptTreeBuilder';
 
 import {
-  DEFAULT_IVY_CONFIG,
-  generateMeshCrawlingIvy,
-} from './climbingIvyEngine';
+  computeEcosystemBaseRadius,
+  getEcosystemRockObstacles,
+} from './ecosystemBaseGenerator';
 
 import {
   evaluateParametricCurve,
@@ -85,10 +83,6 @@ import {
   CanopyLightVoxelGrid,
   computeBendByWeightSteering,
 } from './groveSimulation';
-
-import {
-  buildBotanicalMaterials,
-} from './tree/botanicalMaterials';
 
 import {
   buildCabbageDriedSkirt,
@@ -109,10 +103,9 @@ export {
   buildBotanicalMaterials,
 } from './tree/botanicalMaterials';
 
-export interface GeneratedTreeResult {
-  group: THREE.Group;
-  stats: MeshStats;
-}
+export type { GeneratedTreeResult } from './tree/treeAssembly';
+import type { GeneratedTreeResult } from './tree/treeAssembly';
+import { assembleGeneratedTree } from './tree/treeAssembly';
 
 export function generateProceduralTree(
   p: TreeParams,
@@ -126,7 +119,7 @@ export function generateProceduralTree(
   const effectiveBranchSeed = selSeeds?.branchesSeed ?? p.seed;
   const effectiveFoliageSeed = selSeeds?.foliageSeed ?? p.seed;
   const rand = createPRNG(effectiveTrunkSeed);
-  const foliageRand = selSeeds ? createPRNG(effectiveFoliageSeed + 1013) : rand;
+  const foliageRand = createPRNG(effectiveFoliageSeed + 1013);
   const hashNodeSeed = (baseSeed: number, nodeId: string): number => {
     let h = (baseSeed | 0) ^ 0x9e3779b9;
     for (let i = 0; i < nodeId.length; i++) {
@@ -167,14 +160,23 @@ export function generateProceduralTree(
   const canopyNodes: CanopyNode[] = [];
 
   const isVolumetricStyle = p.representationStyle !== 'botanical_leaves';
+  const hasMetricLeafBounds =
+    p.engine === 'sympodial' ||
+    p.engine === 'weeping' ||
+    p.engine === 'shrub' ||
+    p.engine === 'rosette' ||
+    p.engine === 'cactus' ||
+    p.engine === 'bamboo';
+  const metricLeafScale =
+    hasMetricLeafBounds ? getMetricLeafScale(p.leafScale, p.height) : p.leafScale;
 
   const foliageOpts: FoliageGenOptions = {
     foliageType: p.foliageType,
     customElement: p.customElement,
     customLeaf: p.customLeaf,
-    scale: p.leafScale,
+    scale: metricLeafScale,
     density: p.leafDensity,
-    widthRatio: p.leafWidthRatio,
+    widthRatio: hasMetricLeafBounds ? Math.min(1, p.leafWidthRatio) : p.leafWidthRatio,
     bend: p.leafBend,
     petalOpenness: p.petalOpenness ?? p.customElement?.petalOpenness,
     colorMain: colLeafMain,
@@ -182,7 +184,13 @@ export function generateProceduralTree(
     colorFlower: colFlower,
     season: p.season,
     lod: q.polygonLod,
-    needleLength: p.needleLength,
+    needleLength: THREE.MathUtils.clamp(
+      p.needleLength,
+      BOTANICAL_DIMENSIONS_M.minLeafLength /
+        (metricLeafScale * BOTANICAL_DIMENSIONS_M.coniferNeedleLength),
+      Math.min(BOTANICAL_DIMENSIONS_M.maxLeafLength, p.height * 0.12) /
+        (metricLeafScale * BOTANICAL_DIMENSIONS_M.coniferNeedleLength)
+    ),
     needleDensity: p.needleDensity,
     fascicleCount: p.fascicleCount,
     needleSpreadAngle: p.needleSpreadAngle,
@@ -300,7 +308,7 @@ export function generateProceduralTree(
     }[]
   ) => {
     if (!isVolumetricStyle) {
-      if (p.customLeaf) {
+      if (p.customLeaf && (!p.isolatedPartPreview || p.isolatedPartPreview === 'none')) {
         const anchors: { pos: THREE.Vector3; dir: THREE.Vector3; scaleMult: number }[] = [];
         const maxAnchors = q.polygonLod === 'low' ? 14 : q.polygonLod === 'medium' ? 22 : 30;
 
@@ -370,17 +378,17 @@ export function generateProceduralTree(
           anchors.push({ pos: snapped.pos, dir: snapped.dir, scaleMult: 1.0 });
         }
         const templates = [
-          buildCustomLeafCluster(p.customLeaf, p.leafScale * 0.95, p.leafDensity, q.polygonLod, rand),
-          buildCustomLeafCluster(p.customLeaf, p.leafScale * 0.88, p.leafDensity, q.polygonLod, rand),
+          buildCustomLeafCluster(p.customLeaf, p.leafScale * 0.95, p.leafDensity, q.polygonLod, foliageRand),
+          buildCustomLeafCluster(p.customLeaf, p.leafScale * 0.88, p.leafDensity, q.polygonLod, foliageRand),
         ];
         const upAxis = new THREE.Vector3(0, 1, 0);
         const alignQuat = new THREE.Quaternion();
         const rotMat = new THREE.Matrix4();
         anchors.forEach((anchor, idx) => {
           const clone = templates[idx % templates.length].clone();
-          const sc = (0.84 + rand() * 0.32) * anchor.scaleMult;
+          const sc = (0.84 + foliageRand() * 0.32) * anchor.scaleMult;
           clone.scale(sc, sc, sc);
-          clone.rotateY(idx * 2.39996 + rand() * 0.35);
+          clone.rotateY(idx * 2.39996 + foliageRand() * 0.35);
           alignQuat.setFromUnitVectors(upAxis, anchor.dir);
           rotMat.makeRotationFromQuaternion(alignQuat);
           clone.applyMatrix4(rotMat);
@@ -509,42 +517,61 @@ export function generateProceduralTree(
     p.engine !== 'composed_custom' &&
     p.engine !== 'custom_sculpt'
   ) {
-    const agedBaseRadius = (p.radius || 0.28) * (1.0 + agingLevel * 0.90);
-    const agedRootCount = Math.min(10, rootCount + Math.round(agingLevel * 3));
+    const multiTrunkCnt = Math.max(1, Math.min(5, Math.round(p.multiTrunkCount ?? 1)));
+    const multiBaseScale = 1.0 + Math.min(0.65, (multiTrunkCnt - 1) * 0.22);
+    const agingRadBoost = (p.radius || 0.28) > 0.95 ? agingLevel * 0.22 : agingLevel * 0.90;
+    const agedBaseRadius = (p.radius || 0.28) * (1.0 + agingRadBoost) * multiBaseScale;
+    const agedRootCount = Math.min(16, rootCount + Math.round(agingLevel * 3) + (multiTrunkCnt > 1 ? Math.min(3, multiTrunkCnt) : 0));
     const agedRootSpread = (p.rootLength ?? 1.2) * (1.0 + agingLevel * 0.55);
     const rootThickMult = p.rootThickness ?? 1.0;
+    const rootElev = THREE.MathUtils.clamp(p.rootElevation ?? 0.35, 0, 1);
     const rSegs = Math.max(8, radialSegsBase);
+
+    // PRNG aislado exclusivamente para las raíces: cambiar el nº/grosor/extensión de raíces
+    // JAMÁS alterará el estado del PRNG principal ni moverá las ramas de la copa.
+    const rootRand = createPRNG(((p.seed || 4210) * 1664525 + 1013904223) >>> 0);
 
     synchronizedRootSpecs = createSynchronizedRootSpecs(
       agedRootCount,
       agedBaseRadius,
       agedRootSpread,
-      rand
+      rootRand
     );
 
+    const isUltraLOD = q.polygonLod === 'ultra';
+    const isHighLOD = q.polygonLod === 'high';
+    const rootTubularSegs = isUltraLOD ? 24 : isHighLOD ? 20 : 14;
+    const rootRadialSegs = isUltraLOD ? 14 : isHighLOD ? 12 : 10;
+    const dioramaRadius = computeEcosystemBaseRadius(p, q);
+    const rockObstacles = getEcosystemRockObstacles(
+      q.ecosystemBase ?? 'auto',
+      p,
+      q
+    );
     const weldedRoots = buildWeldedRootExtensions(
       new THREE.Vector3(0, 0, 0),
       agedBaseRadius,
       synchronizedRootSpecs,
-      (pts, rStart, rEnd, isSubRoot) =>
+      (pts, tubeOpts) =>
         buildRealisticWoodLimbTube(pts, {
-          rStart,
-          rEnd,
-          tubularSegs: isSubRoot ? 14 : 24,
-          radialSegs: isSubRoot ? 8 : Math.min(14, Math.max(12, rSegs)),
-          roughnessAmt: (p.barkRoughness ?? 0.8) * 0.45 * (1.0 + agingLevel * 0.65),
-          colBaseHex: colTrunk,
-          colSecondaryHex: colTrunk,
-          isTrunk: false,
-          hasParentCollar: true,
-          isRoot: true,
+          ...tubeOpts,
           emitWeldMask: true,
-          rand,
-          barkType: p.barkType,
+          patternScale: p.patternScale,
         }),
-      rand,
+      rootRand,
       rootThickMult,
-      agingLevel
+      agingLevel,
+      rootTubularSegs,
+      rootRadialSegs,
+      {
+        colBaseHex: colTrunk,
+        colSecondaryHex: colTrunk,
+        roughnessAmt: (p.barkRoughness ?? 0.8) * 0.45 * (1.0 + agingLevel * 0.65),
+        barkType: p.barkType,
+        rootElevation: rootElev,
+        rockObstacles,
+        dioramaRadius,
+      }
     );
     trunkGeos.push(...weldedRoots);
   }
@@ -759,7 +786,7 @@ export function generateProceduralTree(
     }
     routeDetailGeometriesOrVolumetricNodes(rosetteBlades, 0);
   } else if (p.engine === 'bamboo') {
-    const culmCount = 4 + p.leafDensity;
+    const culmCount = Math.max(1, Math.round(p.multiTrunkCount ?? 9));
     for (let c = 0; c < culmCount; c++) {
       const dist = c === 0 ? 0 : 0.28 + rand() * 0.95;
       const ang = (c / culmCount) * Math.PI * 2 + rand() * 0.4;
@@ -1255,14 +1282,14 @@ export function generateProceduralTree(
 
               if (!isVolumetricStyle && allowFoliageHere) {
                 // Lateral foliage pad extending along the left/right secondary branchlet (outer tips only when cleared)
-                const latShoot = pickCluster(shootScale * (0.76 + rand() * 0.18));
+                const latShoot = pickCluster(shootScale * (0.76 + foliageRand() * 0.18));
                 if (latShoot) {
                   const sm = latMat.clone();
                   sm.multiply(
                     new THREE.Matrix4().makeTranslation(0, latLen * (clearInnerPineCanopy ? 0.65 : 0.35), 0)
                   );
                   sm.multiply(
-                    new THREE.Matrix4().makeRotationY((rand() - 0.5) * 0.8)
+                    new THREE.Matrix4().makeRotationY((foliageRand() - 0.5) * 0.8)
                   );
                   latShoot.applyMatrix4(sm);
                   foliageGeos.push(latShoot);
@@ -1287,11 +1314,11 @@ export function generateProceduralTree(
                 // Alternate left-upper, right-upper, and forward-draping around the branch axis
                 wm.multiply(
                   new THREE.Matrix4().makeRotationY(
-                    (bs + w) * GOLDEN_ANGLE + rand() * 0.6
+                    (bs + w) * GOLDEN_ANGLE + foliageRand() * 0.6
                   )
                 );
                 wm.multiply(
-                  new THREE.Matrix4().makeRotationX(0.38 + (rand() - 0.5) * 0.35)
+                  new THREE.Matrix4().makeRotationX(0.38 + (foliageRand() - 0.5) * 0.35)
                 );
                 wrapShoot.applyMatrix4(wm);
                 foliageGeos.push(wrapShoot);
@@ -1335,10 +1362,10 @@ export function generateProceduralTree(
                 const tm = bMat.clone();
                 tm.multiply(new THREE.Matrix4().makeRotationX(fanAng));
                 tm.multiply(
-                  new THREE.Matrix4().makeRotationZ(-0.18 + (rand() - 0.5) * 0.2)
+                  new THREE.Matrix4().makeRotationZ(-0.18 + (foliageRand() - 0.5) * 0.2)
                 );
                 tm.multiply(
-                  new THREE.Matrix4().makeRotationY((rand() - 0.5) * 0.5)
+                  new THREE.Matrix4().makeRotationY((foliageRand() - 0.5) * 0.5)
                 );
                 tipShoot.applyMatrix4(tm);
                 foliageGeos.push(tipShoot);
@@ -1358,7 +1385,7 @@ export function generateProceduralTree(
         if (apShoot) {
           const am = trunkMat.clone();
           am.multiply(new THREE.Matrix4().makeTranslation(0, -stepH * 0.22 + ap * stepH * 0.10, 0));
-          am.multiply(new THREE.Matrix4().makeRotationY((ap / 3) * Math.PI * 2 + rand() * 0.4));
+          am.multiply(new THREE.Matrix4().makeRotationY((ap / 3) * Math.PI * 2 + foliageRand() * 0.4));
           am.multiply(new THREE.Matrix4().makeRotationZ(ap === 0 ? 0.08 : 0.34));
           apShoot.applyMatrix4(am);
           foliageGeos.push(apShoot);
@@ -1476,12 +1503,69 @@ export function generateProceduralTree(
   } else {
     const maxLevels = Math.max(2, Math.min(5, p.levels));
     const branchAngleRad = THREE.MathUtils.degToRad(p.angle);
-    const stems = p.engine === 'shrub' ? Math.max(3, p.branchCount + 1) : 1;
+    const multiTrunks = Math.max(1, Math.min(5, Math.round(p.multiTrunkCount ?? 1)));
+    const stems = p.engine === 'shrub' ? Math.max(3, p.branchCount + 1) : multiTrunks;
     const apicalDom = THREE.MathUtils.clamp(p.apicalDominance ?? 0.55, 0.1, 0.95);
     const isConiferFoliage = p.foliageType.startsWith('needles_');
     const stCurves = p.speedTreeCurves?.enabled ? p.speedTreeCurves : undefined;
     const spForces = p.spatialForces?.enabled ? p.spatialForces : undefined;
     const orgTopo = p.organTopology?.enabled ? p.organTopology : undefined;
+
+    // Crown Lift y presupuesto foliar uniforme SOLO para especies colosales (p.radius > 0.95) o multi-tronco extremo (>2).
+    // Los árboles normales (Abedul, Roble, Arce, Pino, etc.) mantienen el 100% de su follaje original en toda la copa.
+    const isColossalTree = (p.radius || 0.25) > 0.95;
+    const isTuleWall = isColossalTree && (p.radius || 0.25) > 1.45;
+    const floorLimitY = p.height >= 2.5 ? 0.28 : Math.min(0.28, p.height * 0.12);
+    const minCrownY = isColossalTree
+      ? p.height * 0.24
+      : p.height >= 2.5
+      ? 0.35
+      : Math.min(0.35, Math.max(0.08, p.height * 0.14));
+
+    let foliageSpawnProb = 1.0;
+    let foliageBudgetScaleComp = 1.0;
+    if (!isVolumetricStyle && (isColossalTree || stems > 2)) {
+      const sampleClusterGeo = pickCluster(1.0);
+      const sampleClusterTris = sampleClusterGeo
+        ? sampleClusterGeo.index
+          ? Math.floor(sampleClusterGeo.index.count / 3)
+          : Math.floor((sampleClusterGeo.getAttribute('position')?.count ?? 0) / 3)
+        : 60;
+      sampleClusterGeo?.dispose();
+      const baseBudget =
+        q.polygonLod === 'ultra' ? 235_000 : q.polygonLod === 'high' ? 165_000 : 120_000;
+      const foliageTriBudget = Math.round(baseBudget * (isColossalTree ? 1.65 : 1.0));
+      const lodStepScale = Math.max(1.0, branchStepsBase / 3.0);
+      const lateralMult =
+        (1.45 + THREE.MathUtils.clamp(p.proportionalSteps ?? 0, 0, 1) * 3.2) * lodStepScale;
+      const effRootForks = isColossalTree ? Math.max(stems, p.trunkSplitCount ?? 1) : stems;
+      const estTerminalNodes =
+        effRootForks * Math.pow(Math.max(2, p.branchCount), Math.max(1, maxLevels - 2)) * lateralMult;
+      const maxEstimatedClusters = isConiferFoliage ? 3 : 4;
+      const estClustersPerNode = Math.max(
+        1,
+        Math.min(maxEstimatedClusters, Math.round(p.leafDensity * 0.5))
+      );
+      const estTotalFoliageTris = estTerminalNodes * estClustersPerNode * Math.max(24, sampleClusterTris);
+      if (estTotalFoliageTris > foliageTriBudget) {
+        foliageSpawnProb = THREE.MathUtils.clamp(foliageTriBudget / estTotalFoliageTris, 0.28, 1.0);
+        foliageBudgetScaleComp = THREE.MathUtils.clamp(Math.pow(1.0 / foliageSpawnProb, 0.25), 1.0, 1.38);
+      }
+    }
+
+    const minMajorLimbRad = Math.max(0.042, (p.radius || 0.25) * 0.18);
+    const majorLimbCapsules: { a: THREE.Vector3; b: THREE.Vector3; r: number; nodeId: string }[] = [];
+    const isRigidSculpturalFoliage =
+      p.foliageType === 'alien_umbrella_caps' ||
+      p.foliageType === 'alien_pitcher_traps' ||
+      p.foliageType === 'alien_spore_bulbs' ||
+      p.foliageType === 'succulent_rosette' ||
+      (p.foliageType === 'ai_custom_element' &&
+        p.customElement?.canopyElement !== 'cloud_bonsai_pads' &&
+        p.customElement?.canopyElement !== 'conifer_needle_brushes' &&
+        p.customElement?.canopyElement !== 'stem_hugging_leaves' &&
+        p.customElement?.canopyElement !== 'custom_leaf_lamina');
+    const placedRigidTipSpheres: { pos: THREE.Vector3; r: number }[] = [];
 
     function growSympodial(
       matrix: THREE.Matrix4,
@@ -1491,10 +1575,12 @@ export function generateProceduralTree(
       radialSegs: number,
       parentWeld?: ParentWeldInfo,
       nodeId = 'T0',
-      isLeaderContinuation = false
+      isLeaderContinuation = false,
+      isTipFork = false
     ) {
       const ov = p.branchOverrides?.[nodeId];
       const currMat = matrix.clone();
+      let parentWeldUvFrame: ParentWeldUvFrame | undefined;
 
       // Apply individual branch node orientation overrides (Pitch / Yaw)
       if (ov?.yawDeg) {
@@ -1504,8 +1590,22 @@ export function generateProceduralTree(
         currMat.multiply(new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(ov.pitchDeg)));
       }
 
-      const effLength = Math.max(0.15, length * (ov?.lengthMult ?? 1.0));
-      const effRadius = Math.max(0.008, radius * (ov?.radiusMult ?? 1.0));
+      // En árboles colosales (no mural Tule), el fuste maestro se divide a media altura (~38-44% de p.height).
+      // En isTuleWall, baseLen ya aplicó p.trunkSplitHeight (~0.33), evitando doble multiplicación.
+      const trunkHeightRatio =
+        level === 0 && isColossalTree && !isTuleWall
+          ? THREE.MathUtils.clamp(p.trunkSplitHeight || 0.38, 0.34, 0.44)
+          : 1.0;
+      const effLength = Math.max(0.15, length * trunkHeightRatio * (ov?.lengthMult ?? 1.0));
+      const effRadius = Math.max(0.0028, radius * (ov?.radiusMult ?? 1.0));
+      const branchOrderLengthScale = Math.pow(0.84, level);
+      const preserveParentTipFrame =
+        isLeaderContinuation &&
+        isTuleWall &&
+        level === 1 &&
+        Boolean(parentWeld?.uvFrame) &&
+        !ov?.yawDeg &&
+        !ov?.pitchDeg;
       const startPos = new THREE.Vector3().setFromMatrixPosition(currMat);
       const startDir = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
 
@@ -1545,13 +1645,27 @@ export function generateProceduralTree(
       const wasBrokenByAging = agingBreakProb > 0 && nodeRand() < agingBreakProb;
       const effLenAged = wasBrokenByAging ? effLength * (0.35 + nodeRand() * 0.25) : effLength;
 
-      const steps = level === 0 ? branchStepsBase + 1 : Math.max(2, branchStepsBase - 1);
+      const steps = isColossalTree
+        ? level === 0
+          ? branchStepsBase + 2
+          : level <= 2
+          ? Math.max(5, branchStepsBase + 2)
+          : Math.max(3, branchStepsBase)
+        : level === 0
+        ? branchStepsBase + 1
+        : Math.max(2, branchStepsBase - 1);
       const stepLen = effLenAged / steps;
       let currRad = effRadius;
       let wasPrunedByForce = false;
+      const activeLatW =
+        level === 0 ? THREE.MathUtils.clamp(p.trunkLateralWidth ?? 1.0, 0.5, 2.5) : 1.0;
+      const wallEllipX = (level === 0 && isTuleWall ? 1.62 : 1.0) * activeLatW;
+      const wallEllipZ = level === 0 && isTuleWall ? 0.74 : 1.0;
 
       // Collect continuous 3D centerline points for the entire branch (eliminates all segment cuts & gaps!)
       const branchPts: THREE.Vector3[] = [];
+      const childSockets: ChildBranchSocket[] = [];
+      let emittedRadialSegs = radialSegs;
       if (level > 0) {
         const parentR = parentWeld ? parentWeld.radius : effRadius / 0.72;
         const isLateralBranch = nodeId.includes('_S');
@@ -1560,34 +1674,47 @@ export function generateProceduralTree(
           const lateralEmbed = Math.min(stepLen * 0.28, parentR * 0.42);
           branchPts.push(startPos.clone().addScaledVector(startDir, lateralEmbed));
         } else {
-          // Tip fork / leader continuation: start collinearly behind startPos (no short-chord duplicate point
-          // so CatmullRomCurve3 never overshoots or twists, while burying the collar cleanly inside parent tip)
-          const tipTuck = Math.min(
-            stepLen * 0.34,
-            Math.max(0.018, effRadius * (isLeaderContinuation ? 0.75 : 1.15))
-          );
+          // Tule tip pillars start at their assigned embed point; other forks tuck farther into the parent.
+          const tipTuck =
+            (isLeaderContinuation || isTipFork) && level === 1 && isTuleWall
+              ? 0
+              : Math.min(
+                  stepLen * 0.34,
+                  Math.max(0.018, effRadius * (isLeaderContinuation ? 0.75 : 1.15))
+                );
           branchPts.push(startPos.clone().addScaledVector(startDir, -tipTuck));
         }
       } else {
         branchPts.push(startPos);
       }
 
+      let branchAreaScale = 1.0;
       for (let s = 0; s < steps; s++) {
         const stepFrac = (s + 1) / steps;
-        const nextRad =
+        const branchTaper = isColossalTree
+          ? level === 0
+            ? 0.56
+            : level === 1
+            ? 0.36 // Brazos primarios cónicos
+            : level === 2
+            ? 0.32
+            : 0.28
+          : p.taper;
+        let nextRad =
           level === 0 && stCurves
             ? Math.max(
                 0.012,
                 effRadius *
+                  branchAreaScale *
                   THREE.MathUtils.clamp(
                     evaluateParametricCurve(stCurves.trunkRadiusProfile, stepFrac),
                     0.06,
                     1.35
                   )
               )
-            : currRad * Math.pow(p.taper, 1 / steps);
+            : currRad * Math.pow(branchTaper, 1 / steps);
 
-        if (spForces) {
+        if (spForces && !(preserveParentTipFrame && s === 0)) {
           const sf = applySpatialForcesToMatrix(currMat, level, stepFrac, spForces);
           if (sf.pruned) {
             wasPrunedByForce = true;
@@ -1596,7 +1723,7 @@ export function generateProceduralTree(
         }
 
         // The Grove Bio-Simulation: Bend by Weight (cantilever droop + upward young shoots) & Favor Bright (Light Voxel Grid)
-        if (groveSim && level > 0) {
+        if (groveSim && level > 0 && !(preserveParentTipFrame && s === 0)) {
           const gPos = new THREE.Vector3().setFromMatrixPosition(currMat);
           const gDir = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
           const gSteer = computeBendByWeightSteering(
@@ -1626,27 +1753,41 @@ export function generateProceduralTree(
         const clotheLateralTwigs = Boolean(
           groveSim?.instancedTwigsEnabled &&
             !groveSim.onlyOnTips &&
-            level >= maxLevels - 2 &&
+            level >= (maxLevels >= 5 ? maxLevels - 1 : maxLevels - 2) &&
             s > 0
         );
+        const stepPosNow = new THREE.Vector3().setFromMatrixPosition(currMat);
+        const passInteriorClean = !isColossalTree || stepFrac >= 0.32 || level >= maxLevels - 2;
+        const passCrownLift = stepPosNow.y >= minCrownY;
         if (
           !isVolumetricStyle &&
-          (isConiferFoliage || clotheLateralTwigs) &&
-          level >= (isConiferFoliage && maxLevels >= 5 ? maxLevels - 1 : maxLevels - 2) &&
-          s > 0
+          (isConiferFoliage || clotheLateralTwigs || isColossalTree) &&
+          level >= (isConiferFoliage && maxLevels >= 5 && !isColossalTree ? maxLevels - 1 : maxLevels - 2) &&
+          s > 0 &&
+          passInteriorClean &&
+          passCrownLift
         ) {
           for (const side of [-1, 1]) {
-            const midCluster = pickCluster(clotheLateralTwigs ? 0.72 + rand() * 0.28 : 0.68 + rand() * 0.25);
+            if (foliageSpawnProb < 0.99 && foliageRand() > foliageSpawnProb * 0.85) continue;
+            const midScale =
+              (clotheLateralTwigs
+                ? 0.72 + foliageRand() * 0.28
+                : isColossalTree && !isConiferFoliage
+                ? 0.78 + foliageRand() * 0.28
+                : 0.65 + foliageRand() * 0.22) * foliageBudgetScaleComp;
+            const midCluster = pickCluster(midScale);
             if (midCluster) {
               const mm = currMat.clone();
               mm.multiply(
                 new THREE.Matrix4().makeTranslation(0, stepLen * 0.5, 0)
               );
+              // En árboles colosales/llorones, inclinar suavemente los brotes terminales hacia abajo (cascada)
+              const droopTilt = isColossalTree ? 0.42 : 0;
               mm.multiply(
-                new THREE.Matrix4().makeRotationX(side * (0.65 + rand() * 0.35))
+                new THREE.Matrix4().makeRotationX(side * (0.65 + foliageRand() * 0.35) + droopTilt)
               );
               mm.multiply(
-                new THREE.Matrix4().makeRotationY(rand() * Math.PI * 2)
+                new THREE.Matrix4().makeRotationY(foliageRand() * Math.PI * 2)
               );
               midCluster.applyMatrix4(mm);
               foliageGeos.push(midCluster);
@@ -1655,48 +1796,220 @@ export function generateProceduralTree(
         }
 
         currMat.multiply(new THREE.Matrix4().makeTranslation(0, stepLen, 0));
+        if (level > 0) {
+          const groundClearanceY =
+            level >= 1
+              ? Math.max(floorLimitY, p.height * Math.max(0.18, (p.trunkClearHeight ?? 0.24) * 0.72))
+              : floorLimitY;
+          const effFloorY = isColossalTree ? Math.max(minCrownY, groundClearanceY) : groundClearanceY;
+          const stepWorldPos = new THREE.Vector3().setFromMatrixPosition(currMat);
+          if (stepWorldPos.y < effFloorY) {
+            // 1. Sube la posición si ya bajó del límite
+            stepWorldPos.y = effFloorY;
+            currMat.setPosition(stepWorldPos);
+            // 2. Endereza la dirección de crecimiento hacia la horizontal para que no siga clavándose
+            const curAxis = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+            if (curAxis.y < 0.05) {
+              const flatAxis = new THREE.Vector3(curAxis.x, 0.08, curAxis.z);
+              if (flatAxis.lengthSq() > 1e-5) {
+                flatAxis.normalize();
+                const qLevel = new THREE.Quaternion().setFromUnitVectors(curAxis, flatAxis);
+                currMat.setPosition(0, 0, 0);
+                currMat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(qLevel));
+                currMat.setPosition(stepWorldPos);
+              }
+            }
+          }
+        }
+        if (level === 0 || (level <= 2 && currRad >= minMajorLimbRad)) {
+          const prevSegPt = branchPts[branchPts.length - 1];
+          const candPt = new THREE.Vector3().setFromMatrixPosition(currMat);
+          const parentId = nodeId.includes('_') ? nodeId.slice(0, nodeId.lastIndexOf('_')) : '';
+          if (majorLimbCapsules.length > 0 && !(level === 0 && stems === 1)) {
+            for (const cap of majorLimbCapsules) {
+              if (cap.nodeId === nodeId) continue;
+              if (s === 0 && cap.nodeId === parentId) continue;
+              if (level === 0 && s <= 1) continue;
+              const ab = cap.b.clone().sub(cap.a);
+              const abLenSq = ab.lengthSq();
+              const tProj =
+                abLenSq > 1e-6
+                  ? THREE.MathUtils.clamp(candPt.clone().sub(cap.a).dot(ab) / abLenSq, 0, 1)
+                  : 0;
+              const cp = cap.a.clone().addScaledVector(ab, tProj);
+              const minClear = (currRad + cap.r) * 1.16;
+              const dist = candPt.distanceTo(cp);
+              if (dist < minClear) {
+                const pushDir = candPt.clone().sub(cp);
+                if (pushDir.lengthSq() < 1e-6) {
+                  pushDir.set(Math.sin(s + 1.3), 0.25, Math.cos(s + 1.3));
+                }
+                pushDir.normalize();
+                candPt.copy(cp).addScaledVector(pushDir, minClear);
+                currMat.setPosition(candPt);
+                const curAxis = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+                const steered = curAxis.clone().lerp(pushDir, 0.38).normalize();
+                const qSteer = new THREE.Quaternion().setFromUnitVectors(curAxis, steered);
+                currMat.setPosition(0, 0, 0);
+                currMat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(qSteer));
+                currMat.setPosition(candPt);
+              }
+            }
+          }
+          majorLimbCapsules.push({
+            a: prevSegPt.clone(),
+            b: candPt.clone(),
+            r: currRad,
+            nodeId,
+          });
+        }
         branchPts.push(new THREE.Vector3().setFromMatrixPosition(currMat));
 
         const leaderStraightness = level === 0 ? 1.0 - apicalDom * 0.65 : 1.0;
-        const agedGnarl = p.gnarl + agingLevel * 0.32;
+        const gChaos = THREE.MathUtils.clamp(p.branchChaos ?? 0, 0, 1);
+        const gAsym = THREE.MathUtils.clamp(p.branchAsymmetry ?? 0, 0, 1);
+        const agedGnarl = p.gnarl + agingLevel * 0.32 + gChaos * (level === 0 ? 0.25 : 0.72);
         const curveStrength =
-          (level === 0 ? agedGnarl * 0.35 : p.noise * 0.55 + agedGnarl * 0.35) *
+          (level === 0 ? agedGnarl * 0.35 : p.noise * 0.55 + agedGnarl * 0.42 + gAsym * 0.28) *
           leaderStraightness;
+        // Organic sudden elbow/kink + helical corkscrew twist when branchChaos > 0 (clamped to avoid pinched tubes)
+        const kinkImpulse =
+          gChaos > 0.02 && level > 0 && nodeRand() < 0.28 + gChaos * 0.22
+            ? (nodeRand() > 0.5 ? 1 : -1) * gChaos * 0.30
+            : 0;
+        const helixRoll =
+          gChaos > 0.02 && level > 0
+            ? Math.sin((s / Math.max(1, steps)) * Math.PI * 2.5 + level * 1.7) * gChaos * 0.32
+            : 0;
         currMat.multiply(
           new THREE.Matrix4().makeRotationFromEuler(
             new THREE.Euler(
-              (nodeRand() - 0.5) * curveStrength,
-              (nodeRand() - 0.5) * curveStrength * 0.5,
-              (nodeRand() - 0.5) * curveStrength
+              (nodeRand() - 0.5) * curveStrength + kinkImpulse,
+              (nodeRand() - 0.5) * (curveStrength * 0.55 + gAsym * 0.35) + helixRoll,
+              (nodeRand() - 0.5) * curveStrength + (gAsym > 0.02 ? (nodeRand() - 0.42) * gAsym * 0.28 : 0)
             )
           )
         );
 
         if (level > 0) {
-          const gravEffect =
-            (p.engine === 'weeping' ? Math.min(-0.25, p.gravity) : p.gravity) +
-            (ov?.droopDelta ?? 0) +
-            agingLevel * 0.38;
-          const curveGravDelta = stCurves
-            ? (evaluateParametricCurve(stCurves.branchGravityProfile, (s + 0.5) / steps) - 0.5) * 1.4
-            : 0;
-          currMat.multiply(new THREE.Matrix4().makeRotationX(-(gravEffect + curveGravDelta) * 0.24));
+          if (isColossalTree) {
+            const curveGravDelta = stCurves
+              ? (evaluateParametricCurve(stCurves.branchGravityProfile, (s + 0.5) / steps) - 0.5) * 1.1
+              : 0;
+            const baseGrav =
+              p.engine === 'weeping' ? Math.max(0.45, Math.abs(p.gravity)) : p.gravity;
+            const rawGrav = baseGrav + (ov?.droopDelta ?? 0) + curveGravDelta + agingLevel * 0.18;
+
+            // Gravedad real en espacio mundo hacia -Y (independiente del yaw acumulado de la rama)
+            const posG = new THREE.Vector3().setFromMatrixPosition(currMat);
+            const curAxis = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+            const targetDown = new THREE.Vector3(0, -1, 0);
+            const stepNorm = 4.0 / Math.max(3, steps);
+            let droopStrength = THREE.MathUtils.clamp(
+              rawGrav * 0.16 * stepNorm * (level / Math.max(1, maxLevels - 1)),
+              -0.22,
+              0.28
+            );
+            // Freno Crown Lift: impide que las ramas de árboles colosales caigan hasta tocar el suelo
+            if (posG.y < minCrownY * 1.25 && droopStrength > 0) {
+              droopStrength = posG.y < minCrownY ? -0.12 : droopStrength * 0.15;
+            }
+
+            if (Math.abs(droopStrength) > 0.001) {
+              const targetVec = droopStrength >= 0 ? targetDown : new THREE.Vector3(0, 1, 0);
+              const newAxis = curAxis.clone().lerp(targetVec, Math.abs(droopStrength)).normalize();
+              const rotQuat = new THREE.Quaternion().setFromUnitVectors(curAxis, newAxis);
+              const rotMat = new THREE.Matrix4().makeRotationFromQuaternion(rotQuat);
+              currMat.setPosition(0, 0, 0);
+              currMat.premultiply(rotMat);
+              currMat.setPosition(posG);
+            }
+          } else {
+            const gravEffect =
+              (p.engine === 'weeping' ? Math.min(-0.25, p.gravity) : p.gravity) +
+              (ov?.droopDelta ?? 0) +
+              agingLevel * 0.38;
+            const curveGravDelta = stCurves
+              ? (evaluateParametricCurve(stCurves.branchGravityProfile, (s + 0.5) / steps) - 0.5) * 1.4
+              : 0;
+            currMat.multiply(new THREE.Matrix4().makeRotationX(-(gravEffect + curveGravDelta) * 0.24));
+
+            // En Abedul Plateado (Betula pendula), solo las ramillas terminales no líderes cuelgan
+            // ligeramente en la punta (0.08), manteniendo la copa erguida y aireada.
+            if (p.barkType === 'birch_lenticels' && level >= maxLevels - 1 && !isLeaderContinuation) {
+              const posB = new THREE.Vector3().setFromMatrixPosition(currMat);
+              const curAxisB = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+              const pendDrop = 0.08;
+              const newAxisB = curAxisB.clone().lerp(new THREE.Vector3(0, -1, 0), pendDrop).normalize();
+              const qPend = new THREE.Quaternion().setFromUnitVectors(curAxisB, newAxisB);
+              currMat.setPosition(0, 0, 0);
+              currMat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(qPend));
+              currMat.setPosition(posB);
+            }
+          }
+
+          // Repulsión contra el terreno tras aplicar la gravedad para que ramas bajas
+          // se enderecen en paralelo al césped en lugar de clavarse en el diorama.
+          const postGravPos = new THREE.Vector3().setFromMatrixPosition(currMat);
+          const groundClearanceY =
+            level >= 1
+              ? Math.max(floorLimitY, p.height * Math.max(0.18, (p.trunkClearHeight ?? 0.24) * 0.72))
+              : floorLimitY;
+          const effFloorY = isColossalTree ? Math.max(minCrownY, groundClearanceY) : groundClearanceY;
+          if (postGravPos.y < effFloorY + 0.12) {
+            if (postGravPos.y < effFloorY) {
+              postGravPos.y = effFloorY;
+              currMat.setPosition(postGravPos);
+            }
+            const curAxis = new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+            if (curAxis.y < 0.05) {
+              const flatAxis = new THREE.Vector3(curAxis.x, 0.08, curAxis.z);
+              if (flatAxis.lengthSq() > 1e-5) {
+                flatAxis.normalize();
+                const qLevel = new THREE.Quaternion().setFromUnitVectors(curAxis, flatAxis);
+                currMat.setPosition(0, 0, 0);
+                currMat.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(qLevel));
+                currMat.setPosition(postGravPos);
+              }
+            }
+          }
         }
 
-        const splitStartStep = Math.floor(
-          steps * (p.trunkClearHeight || p.trunkSplitHeight || 0.3)
-        );
+        const splitStartStep =
+          isColossalTree && level >= 1
+            ? 1
+            : Math.floor(steps * (p.trunkClearHeight || p.trunkSplitHeight || 0.3));
         const propStepStrength = THREE.MathUtils.clamp(p.proportionalSteps ?? 0, 0, 1);
-        const isProportionalTier = propStepStrength > 0.15 ? s % 2 === 0 : true;
+        const isProportionalTier =
+          isColossalTree && level === 1
+            ? true
+            : propStepStrength > 0.15
+            ? s % 2 === 0
+            : true;
+        const baseSideProb = isColossalTree
+          ? Math.min(0.88, (0.68 + propStepStrength * 0.25) * (4.0 / Math.max(4.0, steps)))
+          : 0.68 + propStepStrength * 0.25;
+        // En árboles de 5 niveles, modera brotes laterales intermedios en el penúltimo nivel (L3 -> L4)
+        // para que las ramillas finas nazcan en ramilletes limpios sin multiplicar ×5 los triángulos.
+        const sideSpawnProb =
+          maxLevels >= 5 && level >= maxLevels - 2
+            ? baseSideProb * (isColossalTree ? 0.48 : 0.35)
+            : baseSideProb;
         if (
           level < maxLevels - 1 &&
+          !(level === 0 && isTuleWall) &&
           s >= splitStartStep &&
           s < steps - 1 &&
           isProportionalTier &&
-          rand() < 0.68 + propStepStrength * 0.25
+          rand() < sideSpawnProb
         ) {
-          const whorlBranchesHere =
-            propStepStrength > 0.45 && level <= 1 ? Math.min(3, Math.round(1 + propStepStrength * 2)) : 1;
+          const whorlBranchesHere = isColossalTree
+            ? level === 1 && propStepStrength > 0.45 && s === 1
+              ? 2
+              : 1
+            : propStepStrength > 0.45 && level <= 1
+            ? Math.min(3, Math.round(1 + propStepStrength * 2))
+            : 1;
           for (let wb = 0; wb < whorlBranchesHere; wb++) {
             if (!(p.pruneRatio > 0.02 && rand() < p.pruneRatio * 0.6)) {
               const sideMat = currMat.clone();
@@ -1735,25 +2048,103 @@ export function generateProceduralTree(
                   ) *
                     0.55;
 
+              const lateralRadRatio = level === 0 ? 0.52 : level === 1 ? 0.48 : 0.40;
+              const sideBranchRad =
+                level === 0 && isColossalTree ? nextRad * 0.36 : nextRad * lateralRadRatio;
+              const rawSideMult = p.decay * 0.82 * envScale;
+              const safeSideMult = isColossalTree ? Math.min(0.70, rawSideMult) : rawSideMult;
+              const sideBranchLen =
+                level === 0 && isColossalTree
+                  ? (p.height * 0.42) * THREE.MathUtils.clamp(envScale * 0.75, 0.68, 0.98)
+                  : effLength * safeSideMult * branchOrderLengthScale;
+
+              const sideWeldUvFrame = level === 0 && isTuleWall
+                ? (() => {
+                    const reference = new THREE.Vector3(0, 0, 1);
+                    if (Math.abs(parentAxisNow.dot(reference)) > 0.9) reference.set(1, 0, 0);
+                    const normal = new THREE.Vector3()
+                      .crossVectors(parentAxisNow, reference)
+                      .normalize();
+                    const binormal = new THREE.Vector3()
+                      .crossVectors(parentAxisNow, normal)
+                      .normalize();
+                    let parentArcLength = 0;
+                    for (let pointIndex = 1; pointIndex < branchPts.length; pointIndex++) {
+                      parentArcLength += branchPts[pointIndex].distanceTo(branchPts[pointIndex - 1]);
+                    }
+                    const tileSize = 0.48;
+                    const ellipseA = nextRad * wallEllipX;
+                    const ellipseB = nextRad * wallEllipZ;
+                    const perimeter =
+                      wallEllipX === 1.0 && wallEllipZ === 1.0
+                        ? 2 * Math.PI * nextRad
+                        : Math.PI *
+                          (3 * (ellipseA + ellipseB) -
+                            Math.sqrt((3 * ellipseA + ellipseB) * (ellipseA + 3 * ellipseB)));
+                    return {
+                      center: posNow.clone(),
+                      axis: parentAxisNow.clone(),
+                      normal,
+                      binormal,
+                      vAtTip: parentArcLength / tileSize,
+                      perimeterScale: Math.max(0.35, perimeter / tileSize),
+                      tileSize,
+                      uStart: 0,
+                      ellipseScaleX: wallEllipX,
+                      ellipseScaleZ: wallEllipZ,
+                    };
+                  })()
+                : undefined;
+              const childNodeId = `${nodeId}_S${s}_${wb}`;
+              const geoCountBeforeChild = trunkGeos.length;
               growSympodial(
                 sideMat,
                 level + 1,
-                effLength * p.decay * 0.82 * envScale,
-                nextRad * 0.72,
+                sideBranchLen,
+                sideBranchRad,
                 Math.max(3, radialSegs - 2),
                 {
                   center: posNow.clone(),
                   axis: parentAxisNow,
                   radius: nextRad,
+                  ellipseScaleX: wallEllipX,
+                  ellipseScaleZ: wallEllipZ,
+                  uvFrame: sideWeldUvFrame,
                 },
-                `${nodeId}_S${s}_${wb}`
+                childNodeId
               );
+              if (trunkGeos.length > geoCountBeforeChild) {
+                childSockets.push({
+                  t: THREE.MathUtils.clamp((s + 1) / steps, 0.02, 0.98),
+                  dir: new THREE.Vector3(0, 1, 0).transformDirection(sideMat).normalize(),
+                  radius: sideBranchRad,
+                });
+                if (isColossalTree && level <= 1) {
+                  const areaLoss = Math.min(
+                    0.35,
+                    (sideBranchRad * sideBranchRad) / Math.max(1e-4, nextRad * nextRad)
+                  );
+                  const forkTaper = Math.sqrt(Math.max(0.65, 1.0 - areaLoss * 0.75));
+                  if (level === 0 && stCurves) {
+                    branchAreaScale *= forkTaper;
+                  } else {
+                    nextRad *= forkTaper;
+                  }
+                }
+              }
             }
           }
         }
 
         currRad = nextRad;
       }
+
+      const hasCentralTuleLeader = level === 0 && isTuleWall;
+      const hasLeaderContinuationAtTip =
+        hasCentralTuleLeader && !wasPrunedByForce && !wasBrokenByAging && level < maxLevels - 1;
+      const leaderTargetRadius = hasLeaderContinuationAtTip
+        ? currRad * THREE.MathUtils.clamp(Math.sqrt(wallEllipX * wallEllipZ), 0.92, 1.12)
+        : currRad;
 
       // Emit ONE continuous smooth wood tube for this entire trunk/branch (zero cuts, concave organic collar, round silhouette)
       if (branchPts.length >= 2) {
@@ -1789,33 +2180,62 @@ export function generateProceduralTree(
         const knotRadBoost = level === 0 && agingLevel > 0.3 ? 6 : 0;
         const knotTubBoost = level === 0 && agingLevel > 0.3 ? 8 : 0;
         const effTubular = Math.max(4, Math.round(baseTubular * lenMult) + knotTubBoost);
-        const effRadial = Math.max(5, Math.round(baseRadial * radMult) + knotRadBoost);
+        const colossalFluteMinRadial = level === 0 && effRadius > 0.85 ? 56 : 5;
+        const effRadial = Math.max(colossalFluteMinRadial, Math.round(baseRadial * radMult) + knotRadBoost);
+        emittedRadialSegs = effRadial;
+        // Suavizar ramas rotas por envejecimiento: tono madera seca/ocre apagado (#5c4632 / #4a3525)
+        // en lugar de aparecer como manchas negras puras en medio de la copa verde.
+        const limbBaseCol =
+          wasBrokenByAging && level >= 1
+            ? '#' + new THREE.Color(colTrunk).lerp(new THREE.Color('#5c4632'), 0.55).getHexString()
+            : colTrunk;
+        const limbSecCol =
+          wasBrokenByAging && level >= 1
+            ? '#' + new THREE.Color(colTrunk).lerp(new THREE.Color('#4a3525'), 0.45).getHexString()
+            : colTrunk;
         const limbTube = buildRealisticWoodLimbTube(branchPts, {
           rStart: effRadius,
-          rEnd: Math.max(0.005, currRad),
-          tubularSegs: effTubular,
+          rEnd: Math.max(0.0022, hasLeaderContinuationAtTip ? leaderTargetRadius : currRad),
+          tubularSegs:
+            level === 1
+              ? Math.max(effTubular * 2, 18)
+              : level === 2
+              ? Math.max(Math.round(effTubular * 1.6), 12)
+              : (p.branchChaos ?? 0) > 0.25
+              ? Math.max(effTubular, 10)
+              : effTubular,
           radialSegs: effRadial,
           roughnessAmt: (p.barkRoughness ?? 0.8) * 0.42,
-          colBaseHex: colTrunk,
-          colSecondaryHex: colTrunk,
+          colBaseHex: limbBaseCol,
+          colSecondaryHex: limbSecCol,
           isTrunk: level === 0,
+          trunkLateralWidth: level === 0 ? (p.trunkLateralWidth ?? 1.0) : 1.0,
           hasParentCollar: level > 0,
           maxParentRadius: parentWeld ? parentWeld.radius : level > 0 ? effRadius / 0.72 : undefined,
           isLeaderContinuation,
+          isTipFork,
+          isTulePerimeterFork: isTuleWall && level === 1 && isTipFork,
           parentWeld,
+          matchParentRing: preserveParentTipFrame,
           hasChildrenAtTip: !wasPrunedByForce && !wasBrokenByAging && level < maxLevels - 1,
+          hasLeaderContinuationAtTip,
           hasCleanCutTip: wasBrokenByAging,
           emitWeldMask: true,
           rand: nodeRand,
+          childSockets,
           barkType: p.barkType,
+          limbArchetype: level === 0 && isTuleWall ? 'tule_fluted' : undefined,
           radiusProfileCurve: level === 0 && stCurves ? stCurves.trunkRadiusProfile : undefined,
           basalFlareBoost: level === 0 && stCurves ? (stCurves.basalFlareBoost ?? 0) : 0,
           curvatureOptimization:
             orgTopo?.curvatureOptimization ?? (isUltraLOD ? 0.15 : isHighLOD ? 0.48 : 0.65),
           rootButtressSpecs: level === 0 ? synchronizedRootSpecs : undefined,
+          rootElevation: level === 0 ? THREE.MathUtils.clamp(p.rootElevation ?? 0.35, 0, 1) : 0,
           knots: level === 0 ? agingTrunkKnots : undefined,
           veteranTrunk: level === 0 ? agingVeteranTrunk : undefined,
         });
+        emittedRadialSegs = (limbTube.userData.radialSegments as number | undefined) ?? effRadial;
+        parentWeldUvFrame = limbTube.userData.parentWeldUvFrame as ParentWeldUvFrame | undefined;
         trunkGeos.push(limbTube);
         if (
           level === 0 &&
@@ -1893,36 +2313,84 @@ export function generateProceduralTree(
             const i1 = Math.min(branchPts.length - 1, i0 + 1);
             const anchor = branchPts[i0].clone().lerp(branchPts[i1], idxF - i0);
             if (anchor.y < 0.85) continue;
-            const reachesGround = nodeRand() < 0.45;
-            const targetY = reachesGround ? -0.06 : anchor.y * (0.22 + nodeRand() * 0.42);
+            const reachesGround = nodeRand() < 0.55;
+            const targetY = reachesGround ? -0.08 : anchor.y * (0.22 + nodeRand() * 0.42);
             const dropH = anchor.y - targetY;
             if (dropH < 0.65) continue;
             const swayX = (nodeRand() - 0.5) * 0.16;
             const swayZ = (nodeRand() - 0.5) * 0.16;
+            const footX = anchor.x + swayX * 0.2;
+            const footZ = anchor.z - swayZ * 0.2;
             const aerialPts = [
               anchor.clone(),
               new THREE.Vector3(anchor.x + swayX * 0.5, anchor.y - dropH * 0.35, anchor.z + swayZ * 0.5),
               new THREE.Vector3(anchor.x - swayX * 0.4, anchor.y - dropH * 0.72, anchor.z + swayZ * 0.6),
-              new THREE.Vector3(anchor.x + swayX * 0.2, targetY, anchor.z - swayZ * 0.2),
+              new THREE.Vector3(footX, targetY, footZ),
             ];
             const arRad = reachesGround
-              ? THREE.MathUtils.clamp(0.028 + nodeRand() * 0.018, 0.022, currRad * 0.48)
+              ? THREE.MathUtils.clamp(0.030 + nodeRand() * 0.020, 0.024, currRad * 0.48)
               : THREE.MathUtils.clamp(0.014 + nodeRand() * 0.010, 0.012, currRad * 0.28);
+
+            // Cuando la raíz aérea toca tierra, añade un flare cónico invertido en la base
+            // para parecer una columna secundaria anclada al terreno (firma del baniano).
+            const aerialCustomRadii = reachesGround
+              ? Array.from({ length: 12 }, (_, idx) => {
+                  const u = idx / 11;
+                  const baseFlare = u > 0.78 ? Math.pow((u - 0.78) / 0.22, 1.8) * 1.15 : 0;
+                  return arRad * (0.95 + u * 0.18 + baseFlare);
+                })
+              : undefined;
+
             const aerialGeo = buildRealisticWoodLimbTube(aerialPts, {
               rStart: arRad,
-              rEnd: reachesGround ? arRad * 1.15 : arRad * 0.55,
-              tubularSegs: 10,
-              radialSegs: 6,
+              rEnd: reachesGround ? arRad * 2.15 : arRad * 0.55,
+              customRadii: aerialCustomRadii,
+              tubularSegs: 11,
+              radialSegs: reachesGround ? 7 : 6,
               roughnessAmt: (p.barkRoughness ?? 0.7) * 0.35,
               colBaseHex: colTrunk,
               colSecondaryHex: colTrunk,
               isTrunk: false,
+              isRoot: reachesGround,
               hasParentCollar: false,
               emitWeldMask: true,
               rand: nodeRand,
               barkType: p.barkType,
             });
             trunkGeos.push(aerialGeo);
+
+            // Lanza 2-3 raicillas cortas radiales en el punto de impacto para anclar el pie al suelo
+            if (reachesGround) {
+              const footRootletCount = 2 + (nodeRand() < 0.5 ? 1 : 0);
+              const baseAng = nodeRand() * Math.PI * 2;
+              for (let fr = 0; fr < footRootletCount; fr++) {
+                const rAng = baseAng + (fr / footRootletCount) * Math.PI * 2 + (nodeRand() - 0.5) * 0.45;
+                const rLen = Math.max(0.22, arRad * (7.5 + nodeRand() * 4.5));
+                const dx = Math.cos(rAng);
+                const dz = Math.sin(rAng);
+                const footPts = [
+                  new THREE.Vector3(footX, 0.14, footZ),
+                  new THREE.Vector3(footX + dx * rLen * 0.45, 0.05, footZ + dz * rLen * 0.45),
+                  new THREE.Vector3(footX + dx * rLen, -0.09, footZ + dz * rLen),
+                ];
+                const footGeo = buildRealisticWoodLimbTube(footPts, {
+                  rStart: arRad * 0.72,
+                  rEnd: 0.005,
+                  tubularSegs: 6,
+                  radialSegs: 5,
+                  roughnessAmt: (p.barkRoughness ?? 0.7) * 0.4,
+                  colBaseHex: colTrunk,
+                  colSecondaryHex: colTrunk,
+                  isTrunk: false,
+                  isRoot: true,
+                  hasParentCollar: false,
+                  emitWeldMask: true,
+                  rand: nodeRand,
+                  barkType: p.barkType,
+                });
+                trunkGeos.push(footGeo);
+              }
+            }
           }
         }
 
@@ -1947,7 +2415,10 @@ export function generateProceduralTree(
       if (wasPrunedByForce || wasBrokenByAging) return;
 
       const isTip = level >= maxLevels - 1;
-      const isSubTip = level === maxLevels - 2 && p.leafDensity >= 3 && !groveSim?.onlyOnTips;
+      const isSubTip =
+        (level === maxLevels - 2 || (isColossalTree && level === maxLevels - 3)) &&
+        !groveSim?.onlyOnTips &&
+        !(maxLevels >= 5 && groveSim?.instancedTwigsEnabled);
 
       // Tree Aging stag-heading: bare weathered deadwood tips in upper crown when aging > 52%
       const tipWorldPos = new THREE.Vector3().setFromMatrixPosition(currMat);
@@ -1969,65 +2440,131 @@ export function generateProceduralTree(
         }
       }
 
-      if ((isTip || isSubTip) && !isShadedDeadInterior && !blockedByOnlyOnTips && !isStagDeadwoodTip) {
+      const tipBelowCrownLift = tipWorldPos.y < minCrownY;
+      const tipInsideColossalVault =
+        isColossalTree &&
+        !isTip &&
+        tipWorldPos.y < p.height * 0.36 &&
+        Math.hypot(tipWorldPos.x, tipWorldPos.z) < p.radius * 0.95;
+
+      if (
+        (isTip || isSubTip) &&
+        !isShadedDeadInterior &&
+        !blockedByOnlyOnTips &&
+        !isStagDeadwoodTip &&
+        !tipBelowCrownLift &&
+        !tipInsideColossalVault
+      ) {
         recordCanopyNode(currMat, p.leafScale * (isTip ? 0.92 : 0.72));
         if (lightGrid) {
           lightGrid.registerShade(new THREE.Vector3().setFromMatrixPosition(currMat), isTip ? 0.38 : 0.24);
         }
 
-        if (!isVolumetricStyle) {
+        if (!isVolumetricStyle && isTip) {
           const folMult = orgTopo ? orgTopo.foliageDetailMult : 1.0;
+          // Optimización de recursos: en lugar de multiplicar clústeres microscópicos, usamos
+          // clústeres mejor escalados al grosor del árbol (más cobertura visual con menos triángulos).
           const maxTipClusters = p.customLeaf
             ? maxLevels >= 5
               ? 2
               : 3
             : isConiferFoliage && maxLevels >= 5
-            ? 4
-            : 6;
-          const clusterCount = isTip
-            ? Math.max(
-                1,
-                Math.min(
-                  maxTipClusters,
-                  Math.round(p.leafDensity * (isConiferFoliage ? 0.65 : 0.62) * folMult)
-                )
-              )
+            ? 3
+            : 4;
+          const clusterCount = isRigidSculpturalFoliage
+            ? isTip
+              ? 1
+              : 0
+            : isTip
+            ? Math.max(1, Math.min(maxTipClusters, Math.round(p.leafDensity * 0.5 * folMult)))
             : p.customLeaf && maxLevels >= 5
-            ? 0
-            : isConiferFoliage
             ? 1
             : folMult < 0.65
-            ? 0
-            : 1;
+            ? 1
+            : 2;
+          // Compensa la escala foliar en árboles grandes/de ramas gruesas (Baniano, Roble, Ficus, Tule)
+          // para evitar copas ralas sin disparar el conteo de polígonos.
+          const baseCrownSizeBoost =
+            p.height > 7.5 || p.radius > 0.38
+              ? THREE.MathUtils.clamp(1.08 + (p.radius - 0.25) * 0.35, 1.08, 1.38)
+              : 1.06;
+          const densityScaleBoost = THREE.MathUtils.clamp(p.leafDensity / 4, 0.25, 1);
+          const crownSizeBoost =
+            THREE.MathUtils.lerp(1, baseCrownSizeBoost, densityScaleBoost) * foliageBudgetScaleComp;
           for (let c = 0; c < clusterCount; c++) {
+            if (foliageSpawnProb < 0.99) {
+              if (c > 0 && foliageRand() > foliageSpawnProb) continue;
+              if (c === 0 && foliageRand() > Math.min(1.0, foliageSpawnProb * 1.8)) continue;
+            }
             const seasonScale = p.season === 'winter' ? 0.55 : 1.0;
-            const sc = (0.78 + rand() * 0.38) * seasonScale;
+            const sc = (isColossalTree ? 0.95 + foliageRand() * 0.35 : 0.86 + foliageRand() * 0.36) * seasonScale * crownSizeBoost;
             const leafGeo = pickCluster(sc);
             if (leafGeo) {
               const lm = currMat.clone();
               if (c > 0) {
-                // Slide back along the wooden branch segment (0, -y, 0) instead of floating off to the side in mid-air!
                 lm.multiply(
                   new THREE.Matrix4().makeTranslation(
-                    0,
-                    -stepLen * Math.min(0.75, c * 0.22),
-                    0
+                    isColossalTree ? (foliageRand() - 0.5) * stepLen * 0.48 : 0,
+                    -stepLen * Math.min(isColossalTree ? 0.85 : 0.75, c * (isColossalTree ? 0.26 : 0.22)),
+                    isColossalTree ? (foliageRand() - 0.5) * stepLen * 0.48 : 0
                   )
                 );
               }
-              if (
+              if (isColossalTree) {
+                // Cortina llorona suave hacia abajo para Ahuehuete / bóveda monumental densa
+                const lmPos = new THREE.Vector3().setFromMatrixPosition(lm);
+                const curUp = new THREE.Vector3(0, 1, 0).transformDirection(lm).normalize();
+                const droopMix = isConiferFoliage ? 0.52 + foliageRand() * 0.22 : 0.36 + foliageRand() * 0.20;
+                const hangDir = curUp
+                  .clone()
+                  .lerp(new THREE.Vector3(0, -1, 0), droopMix)
+                  .normalize();
+                const qHang = new THREE.Quaternion().setFromUnitVectors(curUp, hangDir);
+                lm.setPosition(0, 0, 0);
+                lm.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(qHang));
+                lm.setPosition(lmPos);
+                lm.multiply(new THREE.Matrix4().makeRotationY(foliageRand() * Math.PI * 2));
+                if (!isConiferFoliage) {
+                  lm.multiply(new THREE.Matrix4().makeRotationZ((foliageRand() - 0.5) * 0.35));
+                }
+              } else if (
                 p.engine !== 'weeping' &&
                 p.foliageType !== 'weeping_strands'
               ) {
                 lm.multiply(
-                  new THREE.Matrix4().makeRotationY(rand() * Math.PI * 2)
+                  new THREE.Matrix4().makeRotationY(foliageRand() * Math.PI * 2)
                 );
                 lm.multiply(
-                  new THREE.Matrix4().makeRotationZ((rand() - 0.5) * 0.55)
+                  new THREE.Matrix4().makeRotationZ((foliageRand() - 0.5) * 0.55)
                 );
                 lm.multiply(
-                  new THREE.Matrix4().makeRotationX((rand() - 0.5) * 0.55)
+                  new THREE.Matrix4().makeRotationX((foliageRand() - 0.5) * 0.55)
                 );
+              }
+              const lmFinalPos = new THREE.Vector3().setFromMatrixPosition(lm);
+              if (isRigidSculpturalFoliage) {
+                const estHeadR = Math.max(0.18, p.leafScale * sc * 0.48);
+                let skipHead = false;
+                let fitScale = 1.0;
+                for (const prevH of placedRigidTipSpheres) {
+                  const dH = lmFinalPos.distanceTo(prevH.pos);
+                  const minH = (estHeadR + prevH.r) * 0.88;
+                  if (dH < minH) {
+                    if (dH <= prevH.r * 1.12) {
+                      skipHead = true;
+                      break;
+                    }
+                    fitScale = Math.min(fitScale, Math.max(0.45, (dH - prevH.r * 0.95) / estHeadR));
+                  }
+                }
+                if (skipHead) {
+                  leafGeo.dispose();
+                  continue;
+                }
+                if (fitScale < 0.98) {
+                  leafGeo.scale(fitScale, fitScale, fitScale);
+                }
+                placedRigidTipSpheres.push({ pos: lmFinalPos.clone(), r: estHeadR * fitScale });
               }
               leafGeo.applyMatrix4(lm);
               foliageGeos.push(leafGeo);
@@ -2038,7 +2575,7 @@ export function generateProceduralTree(
 
       if (isTip || (isShadedDeadInterior && !groveSim?.keepDeadShadedTwigs)) return;
 
-      const splitForks = Math.max(1, Math.min(4, Math.round(p.trunkSplitCount ?? 1)));
+      const splitForks = Math.max(1, Math.min(6, Math.round(p.trunkSplitCount ?? 1)));
       const children =
         level === 0
           ? Math.max(2, p.branchCount, splitForks)
@@ -2046,14 +2583,20 @@ export function generateProceduralTree(
           ? p.branchCount
           : Math.max(2, p.branchCount - 1);
       const baseSpin = rand() * Math.PI * 2;
-      const tipParentCenter = new THREE.Vector3().setFromMatrixPosition(currMat);
-      const tipParentAxis = new THREE.Vector3(0, 1, 0)
-        .transformDirection(currMat)
-        .normalize();
+      const tipParentCenter =
+        parentWeldUvFrame?.center.clone() ??
+        new THREE.Vector3().setFromMatrixPosition(currMat);
+      const tipParentAxis =
+        parentWeldUvFrame?.axis.clone() ??
+        new THREE.Vector3(0, 1, 0).transformDirection(currMat).normalize();
+      const tipSkinRadius = hasCentralTuleLeader ? leaderTargetRadius : currRad * 0.92;
+      const tipEllipX = parentWeldUvFrame?.ellipseScaleX ?? wallEllipX;
+      const tipEllipZ = parentWeldUvFrame?.ellipseScaleZ ?? wallEllipZ;
       for (let i = 0; i < children; i++) {
-        if (i > 0 && p.pruneRatio > 0.02 && rand() < p.pruneRatio) continue;
+        if (i > 0 && !(level === 0 && isTuleWall) && p.pruneRatio > 0.02 && rand() < p.pruneRatio) continue;
 
         const childMat = currMat.clone();
+        const isCentralLeader = hasCentralTuleLeader && i === 0;
         const isCodominantSplit = level === 0 && splitForks > 1 && i < splitForks;
         const isApicalContinuation = !isCodominantSplit && i === 0 && (level === 0 || apicalDom > 0.55);
         const topAngleCurveMult = stCurves
@@ -2066,12 +2609,73 @@ export function generateProceduralTree(
             ? branchAngleRad * Math.max(0.18, (1.0 - apicalDom * 0.78) * (level === 0 ? 0.65 : 1.0))
             : branchAngleRad * (0.85 + rand() * 0.32)) * topAngleCurveMult;
 
-        childMat.multiply(
-          new THREE.Matrix4().makeRotationY(
-            baseSpin + (i / children) * Math.PI * 2 + (rand() - 0.5) * 0.35
-          )
-        );
-        childMat.multiply(new THREE.Matrix4().makeRotationZ(tiltAngle));
+        const uSpread = children > 1 ? (i / (children - 1)) * 2 - 1 : 0; // -1 (izq) .. +1 (der)
+        let childParentWeld: ParentWeldInfo = {
+          center: tipParentCenter.clone(),
+          axis: tipParentAxis,
+          radius: tipSkinRadius,
+          ellipseScaleX: tipEllipX,
+          ellipseScaleZ: tipEllipZ,
+          uvFrame: parentWeldUvFrame,
+        };
+        if (level === 0 && isTuleWall) {
+          // Strict geometric containment: crestOffsetR + safeBoughR <= tipSkinRadius * 0.88
+          // guarantees NO master bough base or weld collar can EVER overhang outside the trunk silhouette!
+          const perimeterIdx = isCentralLeader ? 0 : i - 1;
+          const perimeterCount = Math.max(1, children - (hasCentralTuleLeader ? 1 : 0));
+          const thetaCrest = (perimeterIdx / perimeterCount) * Math.PI * 2 + 0.25;
+          const safeBoughR = Math.min(tipSkinRadius * 0.56, effRadius * 0.34);
+          const crestOffsetR = isCentralLeader ? 0 : Math.max(0, tipSkinRadius * 0.86 - safeBoughR);
+          const pillarDropY = isCentralLeader ? 0 : tipSkinRadius * 0.18;
+          const pillarOrigin = new THREE.Vector3(
+            tipParentCenter.x + Math.cos(thetaCrest) * crestOffsetR * tipEllipX,
+            tipParentCenter.y - pillarDropY,
+            tipParentCenter.z + Math.sin(thetaCrest) * crestOffsetR * tipEllipZ
+          );
+          if (isCentralLeader) {
+            if (parentWeldUvFrame) {
+              childMat.makeBasis(
+                parentWeldUvFrame.binormal,
+                tipParentAxis,
+                parentWeldUvFrame.normal
+              );
+            } else {
+              childMat.makeRotationFromQuaternion(
+                new THREE.Quaternion().setFromUnitVectors(
+                  new THREE.Vector3(0, 1, 0),
+                  tipParentAxis
+                )
+              );
+            }
+          }
+          childMat.setPosition(pillarOrigin);
+          // Upward-first tangential emergence (>=75% vertical component) before curving outward
+          const emergeTilt = isCentralLeader
+            ? 0
+            : 0.18 + (perimeterIdx % 2) * 0.08 + rand() * 0.06;
+          if (!isCentralLeader) {
+            childMat.multiply(new THREE.Matrix4().makeRotationY(-thetaCrest + Math.PI * 0.5));
+            childMat.multiply(new THREE.Matrix4().makeRotationZ(-emergeTilt));
+          }
+          childParentWeld = {
+            center: tipParentCenter.clone(),
+            axis: tipParentAxis,
+            radius: tipSkinRadius,
+            ellipseScaleX: tipEllipX,
+            ellipseScaleZ: tipEllipZ,
+            uvFrame: parentWeldUvFrame,
+          };
+        } else {
+          childMat.multiply(
+            new THREE.Matrix4().makeRotationY(
+              baseSpin + (i / children) * Math.PI * 2 + (rand() - 0.5) * 0.35
+            )
+          );
+          childMat.multiply(new THREE.Matrix4().makeRotationZ(tiltAngle));
+          // Embed every child branch slightly backward into its parent so angled forks NEVER show an air gap
+          const embedBack = level === 0 && isColossalTree ? currRad * 0.65 : Math.max(0.025, currRad * 0.50);
+          childMat.multiply(new THREE.Matrix4().makeTranslation(0, -embedBack, 0));
+        }
 
         const topLenCurveMult = stCurves
           ? 0.3 + 1.3 * evaluateParametricCurve(stCurves.parentLengthCurve, 1.0)
@@ -2082,35 +2686,113 @@ export function generateProceduralTree(
             : isApicalContinuation
             ? 1.08
             : 0.88 + rand() * 0.22) * topLenCurveMult;
-        const isLeaderChild = isApicalContinuation || i === 0;
+        const isLeaderChild =
+          level === 0 && isTuleWall
+            ? isCentralLeader
+            : isApicalContinuation || i === 0;
+        // Las continuaciones heredan el radio terminal; las horquillas laterales conservan radios menores para evitar solaparse.
+        const apicalRadRatio = isLeaderChild
+          ? level === 0
+            ? 0.82
+            : 0.74
+          : isCodominantSplit
+          ? 0.68
+          : level <= 1
+          ? 0.56
+          : 0.44;
+        // Dominancia asimétrica entre ramas hermanas: 1-2 gruesas dominantes, medianas y alguna subordinada más fina
+        const asymAmt = THREE.MathUtils.clamp(p.branchAsymmetry ?? 0.35, 0, 1);
+        const siblingRankScale =
+          !isLeaderChild && children >= 3 && asymAmt > 0.05
+            ? i === 1
+              ? 1.0 + asymAmt * 0.16
+              : i === 2
+              ? 1.0 - asymAmt * 0.22
+              : Math.max(0.48, 0.78 - asymAmt * 0.28 + rand() * 0.18)
+            : 1.0;
+        const siblingLengthScale =
+          level === 0 || isLeaderChild
+            ? 1.0
+            : Math.max(0.68, 1.0 - Math.abs(uSpread) * 0.18 - asymAmt * 0.10);
+        const childBaseRad = isLeaderChild
+          ? leaderTargetRadius
+          : level === 0 && isTuleWall
+            ? Math.max(tipSkinRadius * 0.54, effRadius * (Math.abs(uSpread) < 0.45 ? 0.40 : 0.34)) * siblingRankScale
+            : level === 0 && isColossalTree
+            ? Math.max(currRad * 0.68, effRadius * 0.32) * siblingRankScale
+            : Math.min(currRad * 0.75, currRad * apicalRadRatio * siblingRankScale);
+        const rawApicalMult = p.decay * lenFactor;
+        const safeApicalMult = isColossalTree ? Math.min(0.70, rawApicalMult) : rawApicalMult;
+        const childBranchLen =
+          level === 0 && isTuleWall
+            ? (p.height * 0.38) *
+              THREE.MathUtils.clamp(p.decay / 0.64, 0.82, 1.12) *
+              THREE.MathUtils.clamp(lenFactor * 0.82, 0.74, 1.02)
+            : level === 0 && isColossalTree
+            ? (p.height * 0.46) * THREE.MathUtils.clamp(lenFactor * 0.82, 0.74, 1.04)
+            : effLength * safeApicalMult * branchOrderLengthScale;
         growSympodial(
           childMat,
           level + 1,
-          effLength * p.decay * lenFactor,
-          currRad * (isLeaderChild ? 1.0 : isCodominantSplit ? 0.92 : 0.84),
-          Math.max(3, radialSegs - 2),
-          {
-            center: tipParentCenter.clone(),
-            axis: tipParentAxis,
-            radius: currRad,
-          },
+          childBranchLen * siblingLengthScale,
+          childBaseRad,
+          isLeaderChild && level === 0 && isTuleWall
+            ? emittedRadialSegs
+            : level === 0
+            ? Math.max(24, radialSegs)
+            : Math.max(8, radialSegs - 2),
+          childParentWeld,
           `${nodeId}_${i}`,
-          isLeaderChild
+          isLeaderChild,
+          !isLeaderChild
         );
       }
     }
 
+    const spreadAmt = THREE.MathUtils.clamp(p.multiTrunkSpread ?? 0.48, 0.12, 0.95);
+    const multiSpin = rand() * Math.PI * 2;
     for (let st = 0; st < stems; st++) {
+      const isMultiTree = stems > 1 && p.engine !== 'shrub';
+      const stemAgingBoost = p.radius > 0.95 ? agingLevel * 0.22 : agingLevel * 0.90;
+      const baseRadFull =
+        p.radius *
+        (p.engine === 'shrub' ? 0.65 : 1.0) *
+        (1.0 + stemAgingBoost);
+      // En multi-tronco (Sokan / Kabudachi): tronco líder más grueso (1.0×), secundarios 0.76..0.90×
+      const trunkRankScale = !isMultiTree
+        ? 1.0
+        : st === 0
+        ? 0.96
+        : Math.max(0.68, 0.88 - (st - 1) * 0.06 + (rand() - 0.5) * 0.08);
+      const baseRad = baseRadFull * trunkRankScale;
+
       const stemMat = new THREE.Matrix4().makeTranslation(0, trunkStartY, 0);
       if (stems > 1) {
-        const ang = (st / stems) * Math.PI * 2 + rand() * 0.3;
-        stemMat.multiply(new THREE.Matrix4().makeRotationY(ang));
-        stemMat.multiply(
-          new THREE.Matrix4().makeRotationZ(0.22 + rand() * 0.25)
-        );
+        const ang = multiSpin + (st / stems) * Math.PI * 2 + (rand() - 0.5) * 0.38;
+        if (isMultiTree) {
+          // Nacen fusionados dentro de la misma base/raíz común con un ligero desplazamiento para soldarse en V
+          const fuseOff = baseRadFull * 0.24;
+          const trunkLatW = THREE.MathUtils.clamp(p.trunkLateralWidth ?? 1.0, 0.5, 2.5);
+          stemMat.setPosition(
+            Math.cos(ang) * fuseOff * trunkLatW,
+            trunkStartY,
+            Math.sin(ang) * fuseOff
+          );
+          stemMat.multiply(new THREE.Matrix4().makeRotationY(ang));
+          // For colossal fused bundles (stems >= 5, e.g. Árbol del Tule), keep columns tightly fused and nearly vertical
+          // all the way up to trunkSplitHeight before fanning out into master boughs (zero mid-trunk gaps!)
+          const isFusedBundle = stems >= 5 && baseRadFull >= 0.55;
+          const tiltRad = isFusedBundle
+            ? (st === 0 ? 0.11 + (rand() - 0.5) * 0.04 : 0.055 + (rand() - 0.5) * 0.03)
+            : (st === 0 ? 0.68 : 1.0) * (0.16 + spreadAmt * 0.48) + (rand() - 0.5) * 0.08;
+          stemMat.multiply(new THREE.Matrix4().makeRotationZ(-tiltRad));
+        } else {
+          stemMat.multiply(new THREE.Matrix4().makeRotationY(ang));
+          stemMat.multiply(new THREE.Matrix4().makeRotationZ(0.22 + rand() * 0.25));
+        }
       }
       const agedHeightMult = agingLevel > 0.72 ? 1.0 - (agingLevel - 0.72) * 0.42 : 1.0;
-      const effTreeH = Math.max(1.2, (p.height - trunkStartY) * agedHeightMult);
+      const effTreeH = Math.max(1.2, (p.height - trunkStartY) * agedHeightMult * (isMultiTree && st > 0 ? 0.84 + rand() * 0.14 : 1.0));
       const splitRatio = THREE.MathUtils.clamp(p.trunkSplitHeight ?? 0.35, 0.15, 0.75);
       const baseLen =
         effTreeH *
@@ -2118,12 +2800,10 @@ export function generateProceduralTree(
           ? 0.36
           : (p.trunkSplitCount ?? 1) > 1
           ? splitRatio
+          : isMultiTree
+          ? Math.max(0.34, splitRatio)
           : 0.42);
-      const baseRad =
-        p.radius *
-        (p.engine === 'shrub' ? 0.65 : 1.0) *
-        (1.0 + agingLevel * 0.90);
-      growSympodial(stemMat, 0, baseLen, baseRad, radialSegsBase);
+      growSympodial(stemMat, 0, baseLen, baseRad, radialSegsBase, undefined, `T${st}`);
     }
   }
 
@@ -2177,430 +2857,67 @@ export function generateProceduralTree(
     ? { prunedTrunkGeos: [] as THREE.BufferGeometry[], prunedFoliageGeos: [] as THREE.BufferGeometry[] }
     : applyPruningAndShadeCulling(trunkGeos, foliageGeos, p, rand);
 
+  // Tope de seguridad poligonal para copas colosales: si se supera el presupuesto, ralea con razón áurea
+  // y amplía ligeramente cada clúster conservado alrededor de su centroide para mantener cobertura densa.
+  if (!useCustomSculptMultiLayer && (p.radius || 0.25) > 0.95 && prunedFoliageGeos.length > 0) {
+    const maxColossalFolTris =
+      q.polygonLod === 'ultra' ? 320_000 : q.polygonLod === 'high' ? 215_000 : 145_000;
+    const triCounts = prunedFoliageGeos.map((g) =>
+      g.index ? Math.floor(g.index.count / 3) : Math.floor((g.attributes.position?.count ?? 0) / 3)
+    );
+    const totalColFolTris = triCounts.reduce((acc, c) => acc + c, 0);
+    if (totalColFolTris > maxColossalFolTris) {
+      const keepRatio = maxColossalFolTris / totalColFolTris;
+      const expandScale = Math.min(1.28, Math.pow(1 / keepRatio, 0.32));
+      const keptGeos: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < prunedFoliageGeos.length; i++) {
+        const g = prunedFoliageGeos[i];
+        if ((i * 0.61803398875) % 1 < keepRatio) {
+          const posAttr = g.attributes.position as THREE.BufferAttribute | undefined;
+          if (posAttr && posAttr.count > 0 && expandScale > 1.005) {
+            let cx = 0;
+            let cy = 0;
+            let cz = 0;
+            for (let vi = 0; vi < posAttr.count; vi++) {
+              cx += posAttr.getX(vi);
+              cy += posAttr.getY(vi);
+              cz += posAttr.getZ(vi);
+            }
+            cx /= posAttr.count;
+            cy /= posAttr.count;
+            cz /= posAttr.count;
+            for (let vi = 0; vi < posAttr.count; vi++) {
+              posAttr.setXYZ(
+                vi,
+                cx + (posAttr.getX(vi) - cx) * expandScale,
+                cy + (posAttr.getY(vi) - cy) * expandScale,
+                cz + (posAttr.getZ(vi) - cz) * expandScale
+              );
+            }
+            posAttr.needsUpdate = true;
+          }
+          keptGeos.push(g);
+        } else {
+          g.dispose();
+        }
+      }
+      prunedFoliageGeos.length = 0;
+      prunedFoliageGeos.push(...keptGeos);
+    }
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
-  // 4. ASSEMBLE COMPOSITE THREE.GROUP & COMPUTE METRICS + DIMENSIONS
-  // ═══════════════════════════════════════════════════════════════════════════
-  const group = new THREE.Group();
-  group.name = `Arborea_${p.presetId}_${p.seed}`;
-
-  let trunkTris = 0;
-  let foliageTris = 0;
-  let totalVerts = 0;
-  let drawCalls = 0;
-
-  if (useCustomSculptMultiLayer && customSculptRes) {
-    const sculptCfg = p.sculptTree || createBlankSculptConfig();
-    group.userData.resolvedSculptLimbs = customSculptRes.resolvedLimbs;
-
-    if (customSculptRes.resolvedLimbs.length === 0) {
-      const ringGeo = new THREE.RingGeometry(0.42, 0.56, 36);
-      ringGeo.rotateX(-Math.PI / 2);
-      ringGeo.translate(0, 0.025, 0);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: '#34d399',
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
-      });
-      const guideRing = new THREE.Mesh(ringGeo, ringMat);
-      guideRing.name = 'Sculpt_Origin_Guide';
-      group.add(guideRing);
-
-      const innerDot = new THREE.CircleGeometry(0.14, 20);
-      innerDot.rotateX(-Math.PI / 2);
-      innerDot.translate(0, 0.026, 0);
-      const dotMesh = new THREE.Mesh(
-        innerDot,
-        new THREE.MeshBasicMaterial({
-          color: '#a7f3d0',
-          transparent: true,
-          opacity: 0.85,
-          side: THREE.DoubleSide,
-        })
-      );
-      dotMesh.name = 'Sculpt_Origin_Guide_Dot';
-      group.add(dotMesh);
-
-      // Pre-warm bark & foliage textures and GPU shader programs so the first drawn stroke has 0ms compile latency
-      const warmMats = buildBotanicalMaterials(
-        {
-          ...p,
-          barkType: sculptCfg.trunkBarkType,
-          barkRoughness: sculptCfg.trunkRoughness,
-          colorTrunk: sculptCfg.trunkColor,
-          tonalMode: sculptCfg.leaves.tonalMode || 'natural_botanical',
-          colorLeafMain: sculptCfg.leaves.colorMain,
-          colorLeafTip: sculptCfg.leaves.colorTip,
-          translucency: sculptCfg.leaves.translucency,
-          wetnessGloss: sculptCfg.leaves.glossiness,
-          representationStyle: 'botanical_leaves',
-        },
-        q,
-        windUniform,
-        maxAnisotropy
-      );
-      const warmGeo = ensureStandardAttributes(new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, -5, 0),
-        new THREE.Vector3(0.001, -5, 0),
-        new THREE.Vector3(0, -5, 0.001),
-      ]));
-      const warmBark = new THREE.Mesh(warmGeo, warmMats.barkMaterial);
-      warmBark.frustumCulled = false;
-      warmBark.raycast = () => {};
-      const warmFol = new THREE.Mesh(warmGeo.clone(), warmMats.foliageMaterial);
-      warmFol.frustumCulled = false;
-      warmFol.raycast = () => {};
-      group.add(warmBark, warmFol);
-
-      return {
-        group,
-        stats: {
-          triangles: 0,
-          vertices: 0,
-          trunkTriangles: 0,
-          foliageTriangles: 0,
-          crownDiameterM: 3.5,
-          treeHeightM: 4.5,
-          drawCalls: 2,
-          generationTimeMs: Math.round((performance.now() - t0) * 10) / 10,
-        },
-      };
-    }
-
-    // Apply interactive Trim Brush / Shade Pruning independently per layer
-    const trunkTrimRes = applyPruningAndShadeCulling(customSculptRes.trunkGeos, [], p, rand);
-    const rootTrimRes = applyPruningAndShadeCulling(customSculptRes.rootGeos, [], p, rand);
-    const leafTrimRes = applyPruningAndShadeCulling([], customSculptRes.leafGeos, p, rand);
-    const flowerTrimRes = applyPruningAndShadeCulling([], customSculptRes.flowerGeos, p, rand);
-    const seedTrimRes = applyPruningAndShadeCulling([], customSculptRes.seedGeos, p, rand);
-    const fruitTrimRes = applyPruningAndShadeCulling([], customSculptRes.fruitGeos, p, rand);
-
-    prunedTrunkGeos.push(...trunkTrimRes.prunedTrunkGeos, ...rootTrimRes.prunedTrunkGeos);
-    prunedFoliageGeos.push(...leafTrimRes.prunedFoliageGeos, ...flowerTrimRes.prunedFoliageGeos);
-
-    const addWoodLayer = (
-      geos: THREE.BufferGeometry[],
-      meshName: string,
-      barkType: TreeParams['barkType'],
-      colorHex: string,
-      roughness: number
-    ) => {
-      const merged = mergeSafe(geos);
-      if (!merged) return;
-      const layerMats = buildBotanicalMaterials(
-        {
-          ...p,
-          barkType,
-          barkRoughness: roughness,
-          colorTrunk: colorHex,
-          colorAccent: sculptCfg.trunkSecondaryColor,
-          tonalMode: 'natural_botanical',
-        },
-        q,
-        windUniform,
-        maxAnisotropy
-      );
-      layerMats.foliageMaterial.dispose();
-      const mesh = new THREE.Mesh(merged, layerMats.barkMaterial);
-      mesh.name = meshName;
-      mesh.castShadow = q.shaderQuality !== 'unlit';
-      mesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(mesh);
-      trunkTris += merged.index
-        ? Math.round(merged.index.count / 3)
-        : Math.round(merged.attributes.position.count / 3);
-      totalVerts += merged.attributes.position.count;
-      drawCalls++;
-    };
-
-    const addFoliageLayer = (
-      geos: THREE.BufferGeometry[],
-      meshName: string,
-      layerTonal: TonalShaderMode,
-      colMain: string,
-      colTip: string,
-      translucency: number,
-      glossiness: number
-    ) => {
-      const merged = mergeSafe(geos);
-      if (!merged) return;
-      const layerMats = buildBotanicalMaterials(
-        {
-          ...p,
-          customLeaf: meshName === 'Sculpt_Leaves' ? p.customLeaf : null,
-          tonalMode: layerTonal,
-          colorLeafMain: colMain,
-          colorLeafTip: colTip,
-          colorFlower: colTip,
-          colorAccent: colTip,
-          translucency,
-          wetnessGloss: glossiness,
-          representationStyle: 'botanical_leaves',
-        },
-        q,
-        windUniform,
-        maxAnisotropy
-      );
-      layerMats.barkMaterial.dispose();
-      const mesh = new THREE.Mesh(merged, layerMats.foliageMaterial);
-      mesh.name = meshName;
-      mesh.castShadow = q.shaderQuality !== 'unlit';
-      mesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(mesh);
-      foliageTris += Math.round(merged.attributes.position.count / 3);
-      totalVerts += merged.attributes.position.count;
-      drawCalls++;
-    };
-
-    const effTrunkBark = p.barkType || sculptCfg.trunkBarkType || 'fissured';
-    const effRootBark = p.barkType || sculptCfg.rootBarkType || 'fissured';
-
-    addWoodLayer(
-      trunkTrimRes.prunedTrunkGeos,
-      'Trunk_And_Branches',
-      effTrunkBark,
-      sculptCfg.trunkColor,
-      sculptCfg.trunkRoughness
-    );
-    addWoodLayer(
-      rootTrimRes.prunedTrunkGeos,
-      'Sculpt_Roots',
-      effRootBark,
-      sculptCfg.rootColor,
-      sculptCfg.trunkRoughness
-    );
-    addFoliageLayer(
-      leafTrimRes.prunedFoliageGeos,
-      'Sculpt_Leaves',
-      sculptCfg.leaves.tonalMode,
-      sculptCfg.leaves.colorMain,
-      sculptCfg.leaves.colorTip,
-      sculptCfg.leaves.translucency,
-      sculptCfg.leaves.glossiness
-    );
-    addFoliageLayer(
-      flowerTrimRes.prunedFoliageGeos,
-      'Sculpt_Flowers',
-      sculptCfg.flowers.tonalMode,
-      sculptCfg.flowers.colorPetal,
-      sculptCfg.flowers.colorCenter,
-      sculptCfg.flowers.translucency,
-      sculptCfg.flowers.glossiness
-    );
-    addFoliageLayer(
-      seedTrimRes.prunedFoliageGeos,
-      'Sculpt_Seeds',
-      sculptCfg.seeds.tonalMode,
-      sculptCfg.seeds.colorMain,
-      sculptCfg.seeds.colorAccent,
-      0.04,
-      sculptCfg.seeds.glossiness
-    );
-    addFoliageLayer(
-      fruitTrimRes.prunedFoliageGeos,
-      'Sculpt_Fruits',
-      sculptCfg.fruits.tonalMode,
-      sculptCfg.fruits.colorMain,
-      sculptCfg.fruits.colorHighlight,
-      sculptCfg.fruits.translucency,
-      sculptCfg.fruits.glossiness
-    );
-  } else {
-    const { barkMaterial, foliageMaterial } = buildBotanicalMaterials(p, q, windUniform, maxAnisotropy);
-
-    const mergedTrunk = mergeSafe(prunedTrunkGeos);
-    const mergedFoliage = mergeSafe(prunedFoliageGeos);
-
-    if (mergedTrunk) {
-      const trunkMesh = new THREE.Mesh(mergedTrunk, barkMaterial);
-      trunkMesh.name = 'Trunk_And_Branches';
-      trunkMesh.castShadow = q.shaderQuality !== 'unlit';
-      trunkMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(trunkMesh);
-      trunkTris = mergedTrunk.index
-        ? Math.round(mergedTrunk.index.count / 3)
-        : Math.round(mergedTrunk.attributes.position.count / 3);
-      totalVerts += mergedTrunk.attributes.position.count;
-      drawCalls++;
-    } else {
-      barkMaterial.dispose();
-    }
-
-    if (mergedFoliage) {
-      const foliageMesh = new THREE.Mesh(mergedFoliage, foliageMaterial);
-      foliageMesh.name = 'Foliage_And_Canopy';
-      foliageMesh.castShadow = q.shaderQuality !== 'unlit';
-      foliageMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      foliageMesh.renderOrder = p.canopyOpacity < 0.98 ? 2 : 0;
-      group.add(foliageMesh);
-      foliageTris = Math.round(mergedFoliage.attributes.position.count / 3);
-      totalVerts += mergedFoliage.attributes.position.count;
-      drawCalls++;
-    } else {
-      foliageMaterial.dispose();
-    }
-  }
-
-  // 4A. Physics-Based Vine & Aerial Root Generator (independent bark/wood & leaf/flower materials)
-  if (p.vineEnabled) {
-    const { vineStemGeos, vineLeafGeos, vineFlowerGeos } = generatePhysicsVines(
-      prunedTrunkGeos,
-      prunedFoliageGeos,
-      p,
-      rand,
-      q.polygonLod
-    );
-    const mergedVineStems = mergeSafe(vineStemGeos);
-    const mergedVineLeaves = mergeSafe(vineLeafGeos);
-    const mergedVineFlowers = mergeSafe(vineFlowerGeos);
-
-    const vineParams: TreeParams = {
-      ...p,
-      barkType:
-        p.vineBarkType ||
-        (p.vineStyle === 'strangler_banyan_web'
-          ? 'strangler_vine_lattice'
-          : 'mossy_deadwood'),
-      tonalMode: 'natural_botanical',
-      colorTrunk: p.vineStemColor || '#5a3d28',
-      colorLeafMain: p.vineColor || '#2d6a3e',
-      colorLeafTip: p.vineLeafTipColor || '#66bb6a',
-      colorFlower: p.vineFlowerColor || '#c084fc',
-      colorAccent: p.vineFlowerCenterColor || '#fde047',
-      wetnessGloss: 0.28,
-      representationStyle: 'botanical_leaves',
-      canopyOpacity: 1.0,
-    };
-    const vineMats = buildBotanicalMaterials(vineParams, q, windUniform, maxAnisotropy);
-
-    if (mergedVineStems) {
-      const vineStemMesh = new THREE.Mesh(mergedVineStems, vineMats.barkMaterial);
-      vineStemMesh.name = 'Vine_Stems';
-      vineStemMesh.castShadow = q.shaderQuality !== 'unlit';
-      vineStemMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(vineStemMesh);
-      trunkTris += Math.round(mergedVineStems.attributes.position.count / 3);
-      totalVerts += mergedVineStems.attributes.position.count;
-      drawCalls++;
-    } else {
-      vineMats.barkMaterial.dispose();
-    }
-
-    if (mergedVineLeaves) {
-      const vineLeafMesh = new THREE.Mesh(mergedVineLeaves, vineMats.foliageMaterial);
-      vineLeafMesh.name = 'Vine_Leaves';
-      vineLeafMesh.castShadow = q.shaderQuality !== 'unlit';
-      vineLeafMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(vineLeafMesh);
-      foliageTris += Math.round(mergedVineLeaves.attributes.position.count / 3);
-      totalVerts += mergedVineLeaves.attributes.position.count;
-      drawCalls++;
-    }
-
-    if (mergedVineFlowers) {
-      const vineFlowerMesh = new THREE.Mesh(mergedVineFlowers, vineMats.foliageMaterial);
-      vineFlowerMesh.name = 'Vine_Flowers';
-      vineFlowerMesh.castShadow = q.shaderQuality !== 'unlit';
-      vineFlowerMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(vineFlowerMesh);
-      foliageTris += Math.round(mergedVineFlowers.attributes.position.count / 3);
-      totalVerts += mergedVineFlowers.attributes.position.count;
-      drawCalls++;
-    }
-
-    if (!mergedVineLeaves && !mergedVineFlowers) {
-      vineMats.foliageMaterial.dispose();
-    }
-  }
-
-  // 4B. Climbing Ivy 3D (mesh-crawling procedural ivy with independent shader & ornaments)
-  if (p.ivyConfig?.enabled) {
-    const ivyCfg = { ...DEFAULT_IVY_CONFIG, ...p.ivyConfig };
-    const { stemGeo, foliageGeo, ornamentGeo } = generateMeshCrawlingIvy(
-      prunedTrunkGeos,
-      prunedFoliageGeos,
-      p,
-      rand,
-      q.polygonLod
-    );
-    const ivyParams: TreeParams = {
-      ...p,
-      barkType: ivyCfg.barkType,
-      tonalMode: ivyCfg.tonalMode,
-      colorTrunk: ivyCfg.colorStem,
-      colorLeafMain: ivyCfg.colorLeafBase,
-      colorLeafTip: ivyCfg.colorLeafTip,
-      colorFlower: ivyCfg.colorOrnament,
-      colorAccent: ivyCfg.colorOrnament,
-      emissiveIntensity: ivyCfg.glowIntensity,
-      wetnessGloss: ivyCfg.glossiness,
-      iridescenceAmount: ivyCfg.iridescence,
-      representationStyle: 'botanical_leaves',
-      canopyOpacity: 1.0,
-    };
-    const ivyMats = buildBotanicalMaterials(ivyParams, q, windUniform, maxAnisotropy);
-
-    if (stemGeo) {
-      const ivyStemMesh = new THREE.Mesh(stemGeo, ivyMats.barkMaterial);
-      ivyStemMesh.name = 'Ivy_Generator_Stems';
-      ivyStemMesh.castShadow = q.shaderQuality !== 'unlit';
-      ivyStemMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(ivyStemMesh);
-      trunkTris += Math.round(stemGeo.attributes.position.count / 3);
-      totalVerts += stemGeo.attributes.position.count;
-      drawCalls++;
-    } else {
-      ivyMats.barkMaterial.dispose();
-    }
-
-    if (foliageGeo) {
-      const ivyLeafMesh = new THREE.Mesh(foliageGeo, ivyMats.foliageMaterial);
-      ivyLeafMesh.name = 'Ivy_Generator_Foliage';
-      ivyLeafMesh.castShadow = q.shaderQuality !== 'unlit';
-      ivyLeafMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(ivyLeafMesh);
-      foliageTris += Math.round(foliageGeo.attributes.position.count / 3);
-      totalVerts += foliageGeo.attributes.position.count;
-      drawCalls++;
-    }
-
-    if (ornamentGeo) {
-      const ivyOrnMesh = new THREE.Mesh(ornamentGeo, ivyMats.foliageMaterial);
-      ivyOrnMesh.name = 'Ivy_Generator_Ornaments';
-      ivyOrnMesh.castShadow = q.shaderQuality !== 'unlit';
-      ivyOrnMesh.receiveShadow = q.shaderQuality !== 'unlit';
-      group.add(ivyOrnMesh);
-      foliageTris += Math.round(ornamentGeo.attributes.position.count / 3);
-      totalVerts += ornamentGeo.attributes.position.count;
-      drawCalls++;
-    }
-
-    if (!foliageGeo && !ornamentGeo) {
-      ivyMats.foliageMaterial.dispose();
-    }
-  }
-
-  const bbox = new THREE.Box3().setFromObject(group);
-  const rawH = bbox.isEmpty() ? p.height : Math.round((bbox.max.y - Math.min(0, bbox.min.y)) * 10) / 10;
-  const rawD = bbox.isEmpty() ? p.height * 0.7 : Math.round(Math.max(bbox.max.x - bbox.min.x, bbox.max.z - bbox.min.z) * 10) / 10;
-  const treeHeightM = Number.isFinite(rawH) && rawH > 0 ? rawH : p.height;
-  const crownDiameterM = Number.isFinite(rawD) && rawD > 0 ? rawD : p.height * 0.7;
-
-  const generationTimeMs = Math.round((performance.now() - t0) * 10) / 10;
-
-  group.userData.proceduralBranchNodes = proceduralBranchNodes;
-
-  return {
-    group,
-    stats: {
-      triangles: trunkTris + foliageTris,
-      vertices: totalVerts,
-      trunkTriangles: trunkTris,
-      foliageTriangles: foliageTris,
-      crownDiameterM,
-      treeHeightM,
-      drawCalls,
-      generationTimeMs,
-    },
-  };
+  return assembleGeneratedTree({
+    p,
+    q,
+    windUniform,
+    maxAnisotropy,
+    t0,
+    rand,
+    proceduralBranchNodes,
+    useCustomSculptMultiLayer,
+    customSculptRes,
+    prunedTrunkGeos,
+    prunedFoliageGeos,
+  });
 }

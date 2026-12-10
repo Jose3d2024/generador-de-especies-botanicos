@@ -118,4 +118,6 @@ export interface SpeciesIdentificationPass {
   isWeeping?: boolean;
   userEdited?: boolean;
   providerUsed?: string;
+  confidencePct?: number;
+  detectedKingdom?: BotanicalKingdomId;
 }

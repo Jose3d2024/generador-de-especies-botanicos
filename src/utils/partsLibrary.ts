@@ -52,7 +52,8 @@ export type UnifiedPartCategory =
   | 'tip'
   | 'basal'
   | 'bark'
-  | 'shader';
+  | 'shader'
+  | 'flower';
 
 export type UnifiedPartSource = 'builtin' | 'species_preset' | 'ai_generated' | 'user_saved';
 
@@ -67,7 +68,7 @@ export interface UnifiedPartEntry {
   description: string;
   signature: string;
   /** Value key used to render real 3D part thumbnails via renderReal3DPartThumbnail */
-  thumbKind: 'stem' | 'canopy' | 'surface' | 'hanging' | 'tip' | 'basal' | 'bark' | null;
+  thumbKind: 'stem' | 'canopy' | 'surface' | 'hanging' | 'tip' | 'basal' | 'bark' | 'flower' | null;
   thumbValue: string;
   previewDataUrl?: string;
   palette: {
@@ -80,6 +81,7 @@ export interface UnifiedPartEntry {
   customLeafDesign?: CustomLeafDesign;
   savedLeafId?: string;
   customElementPatch?: Partial<CustomBotanicalElement>;
+  treeParamsPatch?: Partial<TreeParams>;
   barkType?: BarkType;
   tonalMode?: TonalShaderMode;
   shaderParams?: {
@@ -258,6 +260,9 @@ export function getPartSubGroup(category: UnifiedPartCategory, key: string): str
     return '💎 Cristales, Púas y Sci-Fi';
   }
 
+  if (category === 'flower') {
+    return '?? Flores y Corolas';
+  }
   if (category === 'shader') {
     if (
       [
@@ -371,7 +376,178 @@ export function computePartSignature(
   if (category === 'bark') {
     return `bark::${extras?.barkType || 'fissured'}`;
   }
+  if (category === 'flower') {
+    const lathe = roundArray(el?.latheProfileRadii).join(',');
+    const contour = roundArray(el?.petalContourProfile).join(',');
+    return `flower::${el?.lobeCount ?? 0}::${Number((el?.petalOpenness ?? 0).toFixed(2))}::${Number((el?.petalCupping ?? 0).toFixed(2))}::${Number((el?.petalTwistDeg ?? 0).toFixed(1))}::${Number((el?.cupDepth ?? 0).toFixed(2))}::${lathe}::${contour}`;
+  }
   return `shader::${extras?.tonalMode || 'natural_botanical'}`;
+}
+
+export function extractScopedElementPatch(
+  partType: PartModuleType,
+  el: CustomBotanicalElement
+): Partial<CustomBotanicalElement> {
+  if (partType === 'stem') {
+    return {
+      stemStructure: el.stemStructure,
+      stemCount: el.stemCount,
+      radialSides: el.radialSides,
+      crossSectionProfile: el.crossSectionProfile,
+      crossSectionPoints: el.crossSectionPoints,
+      fluteCount: el.fluteCount,
+      radialDepth: el.radialDepth,
+      trunkBentS: el.trunkBentS,
+      twistAngle: el.twistAngle,
+      taperRatio: el.taperRatio,
+      buttressHeight: el.buttressHeight,
+      buttressCount: el.buttressCount,
+      buttressProjection: el.buttressProjection,
+      stemBraidTurns: el.stemBraidTurns,
+      stemBraidFusion: el.stemBraidFusion,
+      internodeRingCount: el.internodeRingCount,
+      internodeRingRelief: el.internodeRingRelief,
+      internodeZigzag: el.internodeZigzag,
+      basalLean: el.basalLean,
+      forkHeight: el.forkHeight,
+      organicAxisNoise: el.organicAxisNoise,
+    };
+  }
+  if (partType === 'branches') {
+    return {
+      primaryBranchCount: el.primaryBranchCount,
+      branchSpread: el.branchSpread,
+      branchDroop: el.branchDroop,
+      branchChaos: el.branchChaos,
+    };
+  }
+  if (partType === 'canopy') {
+    return {
+      canopyElement: el.canopyElement,
+      padLayers: el.padLayers,
+      lobeCount: el.lobeCount,
+      petalOpenness: el.petalOpenness,
+      petalCupping: el.petalCupping,
+      cupDepth: el.cupDepth,
+      synthesizedHeadTopology: el.synthesizedHeadTopology,
+      latheProfileRadii: el.latheProfileRadii,
+      petalContourProfile: el.petalContourProfile,
+    };
+  }
+  if (partType === 'surface') {
+    return {
+      surfaceElement: el.surfaceElement,
+      thornDensity: el.thornDensity,
+      thornLength: el.thornLength,
+      thornCurvature: el.thornCurvature,
+    };
+  }
+  if (partType === 'hanging') {
+    return {
+      hangingElement: el.hangingElement,
+      filamentCount: el.filamentCount,
+      filamentLength: el.filamentLength,
+      spiralTurns: el.spiralTurns,
+    };
+  }
+  if (partType === 'synthesizedTip') {
+    return {
+      synthesizedTipPrimitive: el.synthesizedTipPrimitive,
+      tipBubbleScale: el.tipBubbleScale,
+    };
+  }
+  if (partType === 'flower') {
+    return {
+      canopyElement: 'custom_flower_corolla',
+      petalOpenness: el.petalOpenness,
+      petalCupping: el.petalCupping,
+      petalTwistDeg: el.petalTwistDeg,
+      petalMarginWave: el.petalMarginWave,
+      latheProfileRadii: el.latheProfileRadii,
+      petalContourProfile: el.petalContourProfile,
+      lobeCount: el.lobeCount,
+      cupDepth: el.cupDepth,
+    };
+  }
+  return {
+    synthesizedBasalFoliage: el.synthesizedBasalFoliage,
+    basalLeafCount: el.basalLeafCount,
+    basalLeafLength: el.basalLeafLength,
+  };
+}
+
+function getSavedModuleSignature(mod: SavedPartModule): string {
+  const el = mod.element;
+  const isAi = Boolean(mod.id && mod.id.includes('_ai_'));
+  if (!isAi) {
+    if (mod.partType === 'stem') {
+      const polyHash =
+        el.crossSectionProfile === 'custom_polygon' && Array.isArray(el.crossSectionPoints)
+          ? el.crossSectionPoints
+              .map((p: any) => {
+                const x = Array.isArray(p) ? Number(p[0]) : Number(p?.x);
+                const y = Array.isArray(p) ? Number(p[1]) : Number(p?.y);
+                return `${Number((Number.isFinite(x) ? x : 0).toFixed(2))},${Number((Number.isFinite(y) ? y : 0).toFixed(2))}`;
+              })
+              .join(';')
+          : '';
+      return `user_stem::${el.stemStructure}::${el.stemCount ?? 1}::${el.radialSides ?? 8}::${
+        el.crossSectionProfile || 'straight'
+      }::${polyHash}::${el.fluteCount ?? 6}::${Number((el.radialDepth ?? 0.2).toFixed(2))}::${Number(
+        (el.trunkBentS ?? 0.32).toFixed(2)
+      )}::${Number((el.twistAngle ?? 0).toFixed(2))}::${Number(
+        (el.taperRatio ?? 0.75).toFixed(2)
+      )}::b${el.buttressCount ?? 0}-${Number((el.buttressHeight ?? 0.22).toFixed(2))}-${Number(
+        (el.buttressProjection ?? 0.45).toFixed(2)
+      )}::br${Number((el.stemBraidTurns ?? 0).toFixed(2))}-${Number(
+        (el.stemBraidFusion ?? 0).toFixed(2)
+      )}::rg${el.internodeRingCount ?? 0}-${Number((el.internodeRingRelief ?? 0.14).toFixed(2))}-${Number(
+        (el.internodeZigzag ?? 0).toFixed(2)
+      )}::ln${Number((el.basalLean ?? 0).toFixed(2))}-fk${Number(
+        (el.forkHeight ?? 0.64).toFixed(2)
+      )}-ns${Number((el.organicAxisNoise ?? 0).toFixed(2))}`;
+    }
+    if (mod.partType === 'branches') {
+      return `user_branches::${el.primaryBranchCount ?? 0}::${Number(
+        (el.branchSpread ?? 0).toFixed(2)
+      )}::${Number((el.branchDroop ?? 0).toFixed(2))}::${Number(
+        (el.branchChaos ?? 0).toFixed(2)
+      )}`;
+    }
+    if (mod.partType === 'canopy') {
+      return `user_canopy::${el.canopyElement}::${el.padLayers ?? 5}::${el.lobeCount ?? 6}::${Number(
+        (el.petalOpenness ?? 0.5).toFixed(2)
+      )}::${Number((el.petalCupping ?? 0.4).toFixed(2))}::${Number(
+        (el.cupDepth ?? 0.45).toFixed(2)
+      )}::${el.synthesizedHeadTopology || 'none'}`;
+    }
+    if (mod.partType === 'surface') {
+      return `user_surface::${el.surfaceElement}::${Number(
+        (el.thornDensity ?? 0.15).toFixed(2)
+      )}::${Number((el.thornLength ?? 0.9).toFixed(2))}::${Number(
+        (el.thornCurvature ?? 0.3).toFixed(2)
+      )}`;
+    }
+    if (mod.partType === 'hanging') {
+      return `user_hanging::${el.hangingElement}::${el.filamentCount ?? 24}::${Number(
+        (el.filamentLength ?? 1.2).toFixed(2)
+      )}::${Number((el.spiralTurns ?? 1.25).toFixed(2))}`;
+    }
+  }
+  if (mod.partType === 'branches') {
+    return `branches::${el.stemStructure}::${el.primaryBranchCount ?? 0}::${Number(
+      (el.branchSpread ?? 0).toFixed(2)
+    )}::${Number((el.branchDroop ?? 0).toFixed(2))}::${Number(
+      (el.branchChaos ?? 0).toFixed(2)
+    )}`;
+  }
+  const category: UnifiedPartCategory =
+    mod.partType === 'synthesizedTip'
+      ? 'tip'
+      : mod.partType === 'basalFoliage'
+      ? 'basal'
+      : mod.partType;
+  return computePartSignature(category, mod.element);
 }
 
 /**
@@ -388,15 +564,15 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
   const savedModules = loadSavedPartsModules();
   for (const mod of savedModules) {
     const cat: UnifiedPartCategory =
-      mod.partType === 'synthesizedTip'
+      mod.partType === 'branches'
+        ? 'stem'
+        : mod.partType === 'synthesizedTip'
         ? 'tip'
         : mod.partType === 'basalFoliage'
         ? 'basal'
         : mod.partType;
-    const isAi =
-      (mod.id && mod.id.includes('_ai_')) ||
-      (mod.element?.aiNewPartsReport || '').toLowerCase().includes('ia');
-    const sig = computePartSignature(cat, mod.element);
+    const isAi = Boolean(mod.id && mod.id.includes('_ai_'));
+    const sig = getSavedModuleSignature(mod);
     seenSignatures.add(sig);
     entries.push({
       id: `saved::${mod.id}`,
@@ -418,7 +594,10 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
           ? mod.element.hangingElement
           : cat === 'tip'
           ? mod.element.synthesizedTipPrimitive || 'iridescent_bubble'
-          : mod.element.synthesizedBasalFoliage || 'long_grass_blades',
+          : cat === 'basal'
+          ? mod.element.synthesizedBasalFoliage || 'long_grass_blades'
+          : 'custom_flower_corolla',
+      previewDataUrl: mod.thumbnailDataUrl,
       palette: {
         trunk: '#583e2a',
         main: '#22c55e',
@@ -426,7 +605,8 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
         flower: '#f472b6',
         accent: '#38bdf8',
       },
-      customElementPatch: { ...mod.element },
+      customElementPatch: extractScopedElementPatch(mod.partType, mod.element),
+      treeParamsPatch: mod.treeParamsPatch,
       createdAt: mod.createdAt,
     });
   }
@@ -617,10 +797,22 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
 
   const customSpecies = loadSavedCustomSpecies();
   const allSpecies: SpeciesPreset[] = [...customSpecies, ...SPECIES_CATALOG];
+  const libraryLeaves = getAllLibraryLeaves();
+  const leafGroupMap: Record<CustomLeafDesign['category'], string> = {
+    user_custom: LEAF_CATEGORY_LABELS.user_custom,
+    temperate: '🍃 Hojas: Templadas y Simples',
+    lobed_special: '🍁 Hojas: Lobuladas y Especiales',
+    conifer_needles: '🌲 Hojas: Pinos y Coníferas',
+    palm_fronds: '🌴 Hojas: Palmeras y Frondas',
+    tropical_compound: '🌿 Hojas: Tropicales y Compuestas',
+    succulent_fleshy: '🌵 Hojas: Carnosas y Suculentas',
+    marine_algae_prehistoric_alien: '👽 Hojas: Alien / Prehistórica / Marina',
+  };
+  const seenLeafIds = new Set(libraryLeaves.map((leaf) => leaf.id));
+
   for (const sp of allSpecies) {
     const p = { ...DEFAULT_TREE_PARAMS, ...sp.params };
     const el = p.customElement;
-    if (!el) continue;
 
     const pal = {
       trunk: p.colorTrunk || '#583e2a',
@@ -630,6 +822,34 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
       accent: p.colorAccent || '#38bdf8',
     };
     const spShort = sp.name.split('(')[0].trim();
+
+    if (p.customLeaf && !seenLeafIds.has(p.customLeaf.id)) {
+      const leaf = p.customLeaf;
+      seenLeafIds.add(leaf.id);
+      entries.push({
+        id: `species_leaf::${sp.id}::${leaf.id}`,
+        name: leaf.name,
+        category: 'leaf',
+        subGroup: leafGroupMap[leaf.category] || '🍃 Hojas y Follaje',
+        source: 'species_preset',
+        sourceSpeciesName: spShort,
+        description: leaf.description || `Hoja personalizada extraída de "${spShort}".`,
+        signature: `leaf::${leaf.id}`,
+        thumbKind: null,
+        thumbValue: leaf.id,
+        previewDataUrl: renderLeafPreviewDataUrl(leaf, 96),
+        palette: {
+          trunk: pal.trunk,
+          main: leaf.colorBase,
+          tip: leaf.colorTip,
+          flower: leaf.colorVein,
+          accent: leaf.colorEdge,
+        },
+        customLeafDesign: leaf,
+      });
+    }
+
+    if (!el) continue;
 
     // Extract species canopy variant ONLY if its morphological signature is not already in the library (zero duplicates!)
     const cSig = computePartSignature('canopy', el);
@@ -757,16 +977,7 @@ export function getUnifiedPartsLibrary(): UnifiedPartEntry[] {
   }
 
   // Add all curated & user-designed leaves from Leaf Library under category 'leaf'
-  const leafGroupMap: Record<CustomLeafDesign['category'], string> = {
-    user_custom: LEAF_CATEGORY_LABELS.user_custom,
-    temperate: '🍃 Hojas: Templadas y Simples',
-    lobed_special: '🍁 Hojas: Lobuladas y Especiales',
-    conifer_needles: '🌲 Hojas: Pinos y Coníferas',
-    palm_fronds: '🌴 Hojas: Palmeras y Frondas',
-    tropical_compound: '🌿 Hojas: Tropicales y Compuestas',
-    succulent_fleshy: '🌵 Hojas: Carnosas y Suculentas',
-  };
-  for (const leaf of getAllLibraryLeaves()) {
+  for (const leaf of libraryLeaves) {
     const shaderMeta = LEAF_SHADER_META[leaf.shaderStyle];
     entries.push({
       id: `leaf::${leaf.id}`,
@@ -884,10 +1095,12 @@ export function deduplicateUnifiedPartsLibrary(): {
   const modTypeToCat: Record<PartModuleType, UnifiedPartCategory> = {
     canopy: 'canopy',
     stem: 'stem',
+    branches: 'stem',
     surface: 'surface',
     hanging: 'hanging',
     synthesizedTip: 'tip',
     basalFoliage: 'basal',
+    flower: 'flower',
   };
 
   const seenSavedSigs = new Set<string>();
@@ -896,7 +1109,7 @@ export function deduplicateUnifiedPartsLibrary(): {
 
   for (const mod of saved) {
     const cat = modTypeToCat[mod.partType] || 'canopy';
-    const sig = computePartSignature(cat, mod.element);
+    const sig = getSavedModuleSignature(mod);
     if (baselineSigs.has(sig) || seenSavedSigs.has(sig)) {
       removedCount++;
     } else {
@@ -1037,6 +1250,7 @@ export function applyUnifiedPartToTreeParams(
 
   return {
     ...prev,
+    ...(part.treeParamsPatch || {}),
     engine: 'composed_custom',
     foliageType: 'ai_custom_element',
     customElement: nextEl,

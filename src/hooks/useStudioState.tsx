@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useEffect,
 } from 'react';
+import { RenderViewMode } from '../engine/canopyAOBaker';
 import {
   TreeParams,
   QualitySettings,
@@ -16,6 +17,7 @@ import {
   CustomBotanicalElement,
   StemStructureType,
   CanopyElementType,
+  SurfaceElementType,
   HangingElementType,
   ClimbingIvyConfig,
   CustomSculptTreeConfig,
@@ -31,6 +33,10 @@ import {
   SPECIES_CATALOG,
   DEFAULT_TREE_PARAMS,
   BARK_TYPE_META,
+  STEM_STRUCTURE_META,
+  CANOPY_ELEMENT_META,
+  SURFACE_ELEMENT_META,
+  HANGING_ELEMENT_META,
   TONAL_SHADER_META,
   TONAL_PALETTE_PRESETS,
   BACKGROUND_PRESETS,
@@ -48,6 +54,7 @@ import {
   loadSavedCustomLeaves,
   saveCustomLeafToLibrary,
   deleteCustomLeafFromLibrary,
+  mixLeafPresetsFromPool,
   resolveSpeciesDefaultLeafDesign,
 } from '../data/leafLibrary';
 import {
@@ -88,6 +95,8 @@ import {
 } from '../utils/localModelLibrary';
 import {
   synthesizeHybridSpecies,
+  HybridGenerationOptions,
+  HybridGenerationResult,
   inventHybridSpeciesName,
 } from '../utils/hybridSpeciesSynthesizer';
 import {
@@ -132,6 +141,9 @@ export function useStudioState() {
   }));
   const [quality, setQuality] = useState<QualitySettings>(() => ({ ...DEFAULT_QUALITY }));
   const [isCanvasBlank, setIsCanvasBlank] = useState<boolean>(false);
+  const [isOptimizerOpen, setIsOptimizerOpen] = useState<boolean>(false);
+  const [isCatalogStudioOpen, setIsCatalogStudioOpen] = useState<boolean>(false);
+  const [renderViewMode, setRenderViewMode] = useState<RenderViewMode>('standard');
   const [cacheVersion, setCacheVersion] = useState<number>(0);
 
   type HistorySnapshot = {
@@ -628,6 +640,8 @@ export function useStudioState() {
       freehandSplinePts: [],
       trimmedPruneSpheres: [],
       vineEnabled: false,
+      customLeaf: null,
+      customFlower: null,
       ivyConfig: {
         ...DEFAULT_IVY_CONFIG,
         enabled: false,
@@ -824,6 +838,7 @@ export function useStudioState() {
     setIsCanvasBlank(false);
     setParams((prev) => {
       const next: TreeParams = { ...prev, [key]: value };
+      if (key === 'barkType') next.useRealTextures = false;
       if (prev.engine === 'custom_sculpt' && prev.sculptTree) {
         const sc = { ...prev.sculptTree };
         if (key === 'barkType') {
@@ -864,6 +879,7 @@ export function useStudioState() {
         const next: TreeParams = {
           ...prev,
           barkType: barkId,
+          useRealTextures: false,
         };
         if (prev.sculptTree) {
           next.sculptTree = {
@@ -1006,6 +1022,7 @@ export function useStudioState() {
       setActiveHybridInfo(null);
       setActiveAiDesignInfo(null);
       setLeafEditorDraft(null);
+      setQuality((prev) => ({ ...prev, displayLayer: 'all' }));
       setCustomModelName(found.name.split(' (')[0]);
       setParams((prev) => ({
         ...DEFAULT_TREE_PARAMS,
@@ -1330,11 +1347,161 @@ export function useStudioState() {
   };
 
   const randomizeSeed = () => {
-    updateParam('seed', Math.floor(1000 + Math.random() * 9000));
+    const nextSeed = Math.floor(1000 + Math.random() * 9000);
+    setIsCanvasBlank(false);
+
+    // Case A: Isolated Leaf Studio or Leaves Phase — actually vary leaf 3D morphology & shaders
+    if (params.isolatedPartPreview === 'leaf' || activePhase === 'leaves') {
+      const nextLeaf = mixLeafPresetsFromPool(allLibraryLeaves, undefined, {
+        currentLeaf: params.customLeaf || speciesDefaultLeaf,
+      });
+      setLeafEditorDraft(nextLeaf);
+      setParams((prev) => ({
+        ...prev,
+        seed: nextSeed,
+        customLeaf: nextLeaf,
+      }));
+      showTempNotice(`🎲 Hoja aleatoria #${nextSeed}: ${nextLeaf.name}`);
+      return;
+    }
+
+    const pickRand = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+    const randBetween = (min: number, max: number, d = 2) =>
+      Number((min + Math.random() * (max - min)).toFixed(d));
+
+    // Case B & C: Taller 3D Isolated Part or Full Composed Botanical Element
+    if (
+      params.engine === 'composed_custom' ||
+      (params.isolatedPartPreview && params.isolatedPartPreview !== 'none')
+    ) {
+      const iso = params.isolatedPartPreview || 'none';
+      const stemKeys = Object.keys(STEM_STRUCTURE_META) as StemStructureType[];
+      const canopyKeys = Object.keys(CANOPY_ELEMENT_META) as CanopyElementType[];
+      const surfaceKeys = (Object.keys(SURFACE_ELEMENT_META) as SurfaceElementType[]).filter(
+        (k) => k !== 'smooth_striated'
+      );
+      const hangingKeys = (Object.keys(HANGING_ELEMENT_META) as HangingElementType[]).filter(
+        (k) => k !== 'none'
+      );
+
+      setParams((prev) => {
+        const el = inferDefaultCustomElement(prev);
+        let nextEl: CustomBotanicalElement = { ...el };
+        let extraPatch: Partial<TreeParams> = {};
+
+        if (iso === 'stem') {
+          const nextButtress = Math.random() > 0.4 ? Math.round(randBetween(3, 9, 0)) : 0;
+          nextEl = {
+            ...el,
+            stemStructure: pickRand(stemKeys),
+            radialSides: Math.round(randBetween(4, 24, 0)),
+            crossSectionProfile: pickRand(['straight', 'fluted', 'concave', 'convex'] as const),
+            fluteCount: Math.round(randBetween(3, 12, 0)),
+            radialDepth: randBetween(0.08, 0.72),
+            trunkBentS: randBetween(0.08, 0.85),
+            twistAngle: randBetween(0, 0.75),
+            taperRatio: randBetween(0.35, 1.25),
+            buttressCount: nextButtress,
+            buttressProjection: nextButtress >= 3 ? randBetween(0.25, 0.8) : 0,
+            organicAxisNoise: randBetween(0.05, 0.65),
+            basalLean: randBetween(0, 0.42),
+          };
+        } else if (iso === 'branches') {
+          const bCount = Math.round(randBetween(3, 11, 0));
+          const droop = randBetween(0, 0.75);
+          const chaos = randBetween(0.05, 0.85);
+          nextEl = {
+            ...el,
+            primaryBranchCount: bCount,
+            branchSpread: randBetween(0.45, 1.35),
+            branchDroop: droop,
+            branchChaos: chaos,
+          };
+          extraPatch = { branchCount: bCount, branchChaos: chaos, gravity: -droop * 0.55 };
+        } else if (iso === 'canopy') {
+          nextEl = {
+            ...el,
+            canopyElement: pickRand(canopyKeys),
+            padLayers: Math.round(randBetween(2, 11, 0)),
+            lobeCount: Math.round(randBetween(3, 14, 0)),
+            petalOpenness: randBetween(0.15, 0.95),
+            petalCupping: randBetween(0.05, 0.85),
+          };
+          extraPatch = {
+            leafScale: randBetween(0.65, 1.45),
+            leafDensity: Math.round(randBetween(3, 8, 0)),
+          };
+        } else if (iso === 'surface') {
+          nextEl = {
+            ...el,
+            surfaceElement: pickRand(surfaceKeys),
+            thornDensity: randBetween(0.2, 0.95),
+            thornLength: randBetween(0.35, 1.85),
+            thornCurvature: randBetween(0, 0.85),
+          };
+        } else if (iso === 'hanging') {
+          nextEl = {
+            ...el,
+            hangingElement: pickRand(hangingKeys),
+            filamentCount: Math.round(randBetween(8, 56, 0)),
+            filamentLength: randBetween(0.45, 3.0),
+            spiralTurns: randBetween(0.35, 3.2),
+          };
+        } else {
+          // Full composed organism: keep identity while mutating organic curves & chaos
+          nextEl = {
+            ...el,
+            trunkBentS: randBetween(0.08, 0.78),
+            twistAngle: randBetween(0, 0.55),
+            organicAxisNoise: randBetween(0.06, 0.52),
+            basalLean: randBetween(0, 0.35),
+            branchSpread: randBetween(0.55, 1.25),
+            branchDroop: randBetween(0.02, 0.65),
+            branchChaos: randBetween(0.08, 0.72),
+            padLayers: Math.max(2, Math.min(12, Math.round((el.padLayers ?? 5) + (Math.random() - 0.5) * 4))),
+          };
+        }
+
+        return {
+          ...prev,
+          seed: nextSeed,
+          ...extraPatch,
+          customElement: nextEl,
+        };
+      });
+      showTempNotice(
+        iso !== 'none'
+          ? `🎲 Pieza "${iso}" aleatorizada (#${nextSeed})`
+          : `🎲 Variación orgánica #${nextSeed}`
+      );
+      return;
+    }
+
+    // Case D: Freehand custom_sculpt tree
+    if (params.engine === 'custom_sculpt' && params.sculptTree) {
+      setParams((prev) => {
+        if (!prev.sculptTree) return { ...prev, seed: nextSeed };
+        return {
+          ...prev,
+          seed: nextSeed,
+          sculptTree: {
+            ...prev.sculptTree,
+            gnarl: randBetween(0.1, 0.75),
+            windStaticBend: randBetween(-0.28, 0.28),
+            trunkVariation: randBetween(0.1, 0.55),
+          },
+        };
+      });
+      showTempNotice(`🎲 Variación esculpida #${nextSeed}`);
+      return;
+    }
+
+    // Case E: Standard procedural branching engines (sympodial, monopodial, weeping, palm, etc.)
+    updateParam('seed', nextSeed);
+    showTempNotice(`🎲 Nueva semilla #${nextSeed}`);
   };
 
-  const generateHybridVegetation = () => {
-    const hybrid = synthesizeHybridSpecies(params.presetId);
+  const applyHybridCandidate = (hybrid: HybridGenerationResult) => {
     setIsCanvasBlank(false);
     setActiveSavedModelId(null);
     setActiveAiDesignInfo(null);
@@ -1354,11 +1521,33 @@ export function useStudioState() {
     showTempNotice(`Nuevo híbrido: ${hybrid.hybridName} (${hybrid.scientificName})`);
   };
 
+  const generateHybridCandidates = (
+    options: HybridGenerationOptions,
+    count: number
+  ): HybridGenerationResult[] => {
+    const candidateCount = Math.max(1, Math.min(4, Math.floor(count)));
+    return Array.from({ length: candidateCount }, () =>
+      synthesizeHybridSpecies({
+        ...options,
+        currentPresetId: params.presetId,
+      })
+    );
+  };
+
+  const generateHybridVegetation = () => {
+    applyHybridCandidate(
+      synthesizeHybridSpecies({ currentPresetId: params.presetId })
+    );
+  };
+
   const runStep1Identification = useCallback(
     async (prepared: PreparedPlantImage, notesOverride?: string) => {
       latestAiUploadPreviewRef.current = prepared.previewDataUrl;
       const heuristicSeed = buildHeuristicIdentificationFromPrepared(prepared);
       setAiIdentification(heuristicSeed);
+      if ((heuristicSeed.confidencePct ?? 0) >= 80 && !heuristicSeed.userEdited) {
+        setAiSelectedKingdom(heuristicSeed.detectedKingdom ?? heuristicSeed.kingdom);
+      }
       if (aiProviderConfig.provider === 'local_vision_offline') {
         setAiIdentifying(false);
         return;
@@ -1368,6 +1557,9 @@ export function useStudioState() {
         const idPass = await identifySpeciesFirst(prepared, aiProviderConfig, notesOverride || '');
         if (latestAiUploadPreviewRef.current === prepared.previewDataUrl) {
           setAiIdentification(idPass);
+          if ((idPass.confidencePct ?? 0) >= 80 && !idPass.userEdited) {
+            setAiSelectedKingdom(idPass.detectedKingdom ?? idPass.kingdom);
+          }
         }
       } finally {
         if (latestAiUploadPreviewRef.current === prepared.previewDataUrl) {
@@ -1770,13 +1962,44 @@ export function useStudioState() {
           };
         }
         const cur = ensureSculptConfigForParams(prev);
+        const nextSculpt: CustomSculptTreeConfig = {
+          ...cur,
+          ...patch,
+        };
+        const touchesLimbShader =
+          patch.trunkBarkType !== undefined ||
+          patch.rootBarkType !== undefined ||
+          patch.trunkColor !== undefined ||
+          patch.rootColor !== undefined ||
+          patch.trunkSecondaryColor !== undefined ||
+          patch.leaves?.tonalMode !== undefined ||
+          patch.leaves?.colorMain !== undefined ||
+          patch.leaves?.colorTip !== undefined;
+        if (touchesLimbShader && !patch.limbs && Array.isArray(nextSculpt.limbs)) {
+          nextSculpt.limbs = nextSculpt.limbs.map((l) => {
+            const isRoot = l.kind === 'root';
+            const nl: SculptLimbNode = { ...l };
+            if (isRoot) {
+              if (patch.rootBarkType !== undefined) nl.barkTypeOverride = patch.rootBarkType;
+              if (patch.rootColor !== undefined) nl.colorOverride = patch.rootColor;
+            } else {
+              if (patch.trunkBarkType !== undefined) nl.barkTypeOverride = patch.trunkBarkType;
+              if (patch.trunkColor !== undefined) nl.colorOverride = patch.trunkColor;
+            }
+            if (patch.trunkSecondaryColor !== undefined) nl.secondaryColorOverride = patch.trunkSecondaryColor;
+            if (patch.leaves?.tonalMode !== undefined) nl.leafTonalModeOverride = patch.leaves.tonalMode;
+            if (patch.leaves?.colorMain !== undefined) nl.leafColorMainOverride = patch.leaves.colorMain;
+            if (patch.leaves?.colorTip !== undefined) nl.leafColorTipOverride = patch.leaves.colorTip;
+            return nl;
+          });
+        }
         return {
           ...prev,
           engine: 'custom_sculpt',
-          sculptTree: {
-            ...cur,
-            ...patch,
-          },
+          barkType: patch.trunkBarkType ?? prev.barkType,
+          colorTrunk: patch.trunkColor ?? prev.colorTrunk,
+          tonalMode: patch.leaves?.tonalMode ?? prev.tonalMode,
+          sculptTree: nextSculpt,
           windDirectionDeg: patch.windDirectionDeg ?? prev.windDirectionDeg,
         };
       });
@@ -2084,6 +2307,12 @@ export function useStudioState() {
     setQuality,
     isCanvasBlank,
     setIsCanvasBlank,
+    isOptimizerOpen,
+    setIsOptimizerOpen,
+    isCatalogStudioOpen,
+    setIsCatalogStudioOpen,
+    renderViewMode,
+    setRenderViewMode,
     cacheVersion,
     setCacheVersion,
     historyStackRef,
@@ -2263,6 +2492,8 @@ export function useStudioState() {
     applyHdriEnvironment,
     randomizeSeed,
     generateHybridVegetation,
+    generateHybridCandidates,
+    applyHybridCandidate,
     runStep1Identification,
     handleSelectAiImageFile,
     updateAiConfig,

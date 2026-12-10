@@ -29,9 +29,68 @@ export function applyHangingElementGeometries(
   colAccent: string,
   bodyGeometries: THREE.BufferGeometry[],
   detailGeometries: THREE.BufferGeometry[],
-  rand: () => number
+  rand: () => number,
+  obstacleStems: { curve: THREE.CatmullRomCurve3; rStart: number; rEnd: number }[] = []
 ): void {
   const golden = 2.39996323;
+  const placedOrbs: { pos: THREE.Vector3; r: number }[] = [];
+
+  const resolveHangingOrbPosition = (
+    rawPos: THREE.Vector3,
+    origin: THREE.Vector3,
+    orbR: number
+  ): THREE.Vector3 | null => {
+    const pos = rawPos.clone();
+    const horizOut = new THREE.Vector3(pos.x, 0, pos.z);
+    if (horizOut.lengthSq() < 1e-4) {
+      horizOut.set(1, 0, 0);
+    } else {
+      horizOut.normalize();
+    }
+    pos.addScaledVector(horizOut, orbR * 0.55);
+
+    const activeStems = obstacleStems.length > 0 ? obstacleStems : branchSources;
+    for (let iter = 0; iter < 4; iter++) {
+      for (const st of activeStems) {
+        for (const t of [0.0, 0.16, 0.33, 0.5, 0.66, 0.83, 1.0]) {
+          const sp = st.curve.getPointAt(t);
+          const sr = THREE.MathUtils.lerp(st.rStart, st.rEnd, t);
+          const minDist = sr + orbR * 1.22;
+          if (pos.distanceTo(sp) < minDist) {
+            const outVec = new THREE.Vector3(pos.x - sp.x, 0, pos.z - sp.z);
+            if (outVec.lengthSq() < 1e-5) {
+              outVec.set(horizOut.x, 0, horizOut.z);
+            }
+            outVec.normalize();
+            pos.x = sp.x + outVec.x * minDist;
+            pos.z = sp.z + outVec.z * minDist;
+          }
+        }
+      }
+      for (const prev of placedOrbs) {
+        const minSep = (orbR + prev.r) * 1.18;
+        const diff = pos.clone().sub(prev.pos);
+        const dist = diff.length();
+        if (dist < minSep) {
+          if (dist < 1e-4) {
+            diff.set(horizOut.x, 0.15, horizOut.z).normalize();
+          } else {
+            diff.divideScalar(dist);
+          }
+          pos.copy(prev.pos).addScaledVector(diff, minSep);
+        }
+      }
+      pos.y = THREE.MathUtils.clamp(pos.y, orbR * 1.35 + 0.08, Math.max(orbR * 1.35 + 0.08, origin.y - orbR * 0.6));
+    }
+
+    for (const prev of placedOrbs) {
+      if (pos.distanceTo(prev.pos) < (orbR + prev.r) * 0.92) {
+        return null;
+      }
+    }
+    placedOrbs.push({ pos: pos.clone(), r: orbR });
+    return pos;
+  };
   if (hangingType === 'weeping_filaments' && filCount > 0 && branchSources.length > 0) {
     const totalStrands = Math.max(8, Math.min(28, filCount * 2));
     for (let f = 0; f < totalStrands; f++) {
@@ -155,10 +214,17 @@ export function applyHangingElementGeometries(
       const kt = 0.24 + ((pIdx * 0.37) % 0.68);
       const origin = src.curve.getPointAt(kt);
       const stalkLen = H * (0.09 + rand() * 0.08) * filLenMult;
-      const tipPos = new THREE.Vector3(origin.x, origin.y - stalkLen, origin.z);
+      const podR = Math.max(0.055, H * 0.032 * leafScale);
+      const rawPodCenter = new THREE.Vector3(origin.x, origin.y - stalkLen - podR * 1.4, origin.z);
+      const resolvedCenter = resolveHangingOrbPosition(rawPodCenter, origin, podR * 1.35);
+      if (!resolvedCenter) continue;
+      const tipPos = new THREE.Vector3(resolvedCenter.x, resolvedCenter.y + podR * 1.4, resolvedCenter.z);
+      const midArch = origin.clone().lerp(tipPos, 0.5);
+      midArch.x += (tipPos.x - origin.x) * 0.25;
+      midArch.z += (tipPos.z - origin.z) * 0.25;
       detailGeometries.push(
         buildSmoothCurveTube(
-          [origin.clone(), origin.clone().lerp(tipPos, 0.5), tipPos.clone()],
+          [origin.clone(), midArch, tipPos.clone()],
           0.014 * leafScale,
           0.008 * leafScale,
           5,
@@ -171,11 +237,10 @@ export function applyHangingElementGeometries(
           true
         )
       );
-      const podR = Math.max(0.055, H * 0.032 * leafScale);
       const podGeo = new THREE.SphereGeometry(podR, 8, 8);
       podGeo.scale(0.65, 1.85, 0.65);
       colorizeGeometryByHeight(podGeo, colLeafMain, colFlower, -podR * 1.8, podR * 1.8);
-      podGeo.translate(tipPos.x, tipPos.y - podR * 1.4, tipPos.z);
+      podGeo.translate(resolvedCenter.x, resolvedCenter.y, resolvedCenter.z);
       detailGeometries.push(podGeo);
     }
   } else if (hangingType === 'aerial_root_curtains' && filCount > 0 && branchSources.length > 0) {
@@ -225,10 +290,16 @@ export function applyHangingElementGeometries(
       const kt = 0.24 + ((cIdx * 0.41) % 0.68);
       const origin = src.curve.getPointAt(kt);
       const dropLen = H * 0.08 * filLenMult;
-      const tipPos = new THREE.Vector3(origin.x, origin.y - dropLen, origin.z);
+      const wingLen = Math.max(0.11, H * 0.065 * leafScale);
+      const rawTip = new THREE.Vector3(origin.x, origin.y - dropLen, origin.z);
+      const tipPos = resolveHangingOrbPosition(rawTip, origin, wingLen * 0.72);
+      if (!tipPos) continue;
+      const midArch = origin.clone().lerp(tipPos, 0.5);
+      midArch.x += (tipPos.x - origin.x) * 0.25;
+      midArch.z += (tipPos.z - origin.z) * 0.25;
       detailGeometries.push(
         buildSmoothCurveTube(
-          [origin.clone(), origin.clone().lerp(tipPos, 0.5), tipPos.clone()],
+          [origin.clone(), midArch, tipPos.clone()],
           0.012 * leafScale,
           0.006 * leafScale,
           4,
@@ -241,7 +312,6 @@ export function applyHangingElementGeometries(
           true
         )
       );
-      const wingLen = Math.max(0.11, H * 0.065 * leafScale);
       const yaw = cIdx * golden;
       for (const side of [-1, 1]) {
         const wingDir = new THREE.Vector3(
@@ -279,11 +349,18 @@ export function applyHangingElementGeometries(
       const kt = 0.24 + ((lIdx * 0.37) % 0.68);
       const origin = src.curve.getPointAt(kt);
       const cordLen = H * (0.14 + (lIdx % 3) * 0.05) * filLenMult;
-      const orbPos = new THREE.Vector3(origin.x, origin.y - cordLen, origin.z);
+      const orbR = Math.max(0.09, H * 0.048 * leafScale);
+      const rawOrbCenter = new THREE.Vector3(origin.x, origin.y - cordLen - orbR * 0.85, origin.z);
+      const resolvedOrb = resolveHangingOrbPosition(rawOrbCenter, origin, orbR);
+      if (!resolvedOrb) continue;
+      const orbPos = new THREE.Vector3(resolvedOrb.x, resolvedOrb.y + orbR * 0.85, resolvedOrb.z);
+      const midArch = origin.clone().lerp(orbPos, 0.5);
+      midArch.x += (orbPos.x - origin.x) * 0.28;
+      midArch.z += (orbPos.z - origin.z) * 0.28;
 
       detailGeometries.push(
         buildSmoothCurveTube(
-          [origin.clone(), origin.clone().lerp(orbPos, 0.5), orbPos.clone()],
+          [origin.clone(), midArch, orbPos.clone()],
           0.016 * leafScale,
           0.01 * leafScale,
           6,
@@ -297,7 +374,6 @@ export function applyHangingElementGeometries(
         )
       );
 
-      const orbR = Math.max(0.09, H * 0.048 * leafScale);
       const capGeo = new THREE.ConeGeometry(orbR * 0.85, orbR * 0.55, 8);
       colorizeGeometryByHeight(capGeo, colTrunkDark, colLeafMain, -orbR * 0.3, orbR * 0.3);
       capGeo.translate(orbPos.x, orbPos.y, orbPos.z);
@@ -305,7 +381,7 @@ export function applyHangingElementGeometries(
 
       const orbGeo = new THREE.IcosahedronGeometry(orbR, 2);
       colorizeGeometryByHeight(orbGeo, colFlower, colAccent, -orbR, orbR);
-      orbGeo.translate(orbPos.x, orbPos.y - orbR * 0.85, orbPos.z);
+      orbGeo.translate(resolvedOrb.x, resolvedOrb.y, resolvedOrb.z);
       detailGeometries.push(orbGeo);
     }
   } else if (

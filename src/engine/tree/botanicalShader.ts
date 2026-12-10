@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import {
+  BarkType,
   TreeParams,
   TonalShaderMode,
 } from '../../types/botany';
@@ -10,6 +11,41 @@ import {
   resolveEffectiveTranslucency,
   shiftColorHue,
 } from './treeHelpers';
+
+const BARK_SHADER_VARIANTS: Partial<Record<BarkType, { index: number; tint: string }>> = {
+  mossy_deadwood: { index: 1, tint: '#56713f' },
+  eucalyptus_rainbow: { index: 2, tint: '#a65b48' },
+  scifi_biolum_veins: { index: 3, tint: '#36a99c' },
+  volcanic_magma_crust: { index: 4, tint: '#9b3b20' },
+  cork_oak_quercus: { index: 5, tint: '#805c40' },
+  dragon_scales_cycad: { index: 6, tint: '#655b43' },
+  strangler_vine_lattice: { index: 7, tint: '#756044' },
+  birch_lenticels: { index: 8, tint: '#d9d2bd' },
+  birch_paper: { index: 8, tint: '#d9d2bd' },
+  amber_peeling_bark: { index: 9, tint: '#c65a20' },
+  paperbark_melaleuca: { index: 10, tint: '#c6ad83' },
+  exfoliating_plates: { index: 11, tint: '#80906a' },
+  bungeana_white_camouflage: { index: 12, tint: '#b7aa82' },
+  plated_conifer: { index: 13, tint: '#77634c' },
+  orange_fissure_pine: { index: 14, tint: '#a54b1d' },
+  pinus_rugged_scales: { index: 28, tint: '#70614f' },
+  deep_fissured: { index: 15, tint: '#5d4031' },
+  fissured: { index: 15, tint: '#5d4031' },
+  ancient_crag_oak: { index: 16, tint: '#6b5140' },
+  stringybark_cedar: { index: 17, tint: '#71513b' },
+  twisted_juniper_fibers: { index: 18, tint: '#75523f' },
+  smooth_beech_lichen: { index: 19, tint: '#8a8177' },
+  lichen_crust_stone: { index: 20, tint: '#687a3d' },
+  ceiba_spiny_bark: { index: 21, tint: '#784c35' },
+  palm_ringed_bark: { index: 22, tint: '#887057' },
+  palm_rings: { index: 22, tint: '#887057' },
+  bamboo_culm: { index: 23, tint: '#77943b' },
+  ficus_elephant_bark: { index: 24, tint: '#71513d' },
+  gnarled_olive_burl: { index: 25, tint: '#66503b' },
+  armored_scale_bark: { index: 26, tint: '#645847' },
+  braided_fibrous_bark: { index: 27, tint: '#79583e' },
+  fibrous_redwood: { index: 17, tint: '#71513b' },
+};
 
 /**
  * Advanced Botanical & Xenobotanical GLSL Shader Injection:
@@ -48,22 +84,9 @@ export function attachBotanicalShader(
   const colAccent = new THREE.Color(shiftColorHue(p.colorAccent || p.colorFlower, hShift));
   const colTrunk = new THREE.Color(shiftColorHue(p.colorTrunk || '#5c3c24', hShift));
 
-  const barkShaderIndex =
-    p.barkType === 'mossy_deadwood'
-      ? 1
-      : p.barkType === 'eucalyptus_rainbow'
-      ? 2
-      : p.barkType === 'scifi_biolum_veins'
-      ? 3
-      : p.barkType === 'volcanic_magma_crust'
-      ? 4
-      : p.barkType === 'cork_oak_quercus'
-      ? 5
-      : p.barkType === 'dragon_scales_cycad'
-      ? 6
-      : p.barkType === 'strangler_vine_lattice'
-      ? 7
-      : 0;
+  const barkVariant = BARK_SHADER_VARIANTS[p.barkType];
+  const barkShaderIndex = barkVariant?.index ?? 0;
+  const barkShaderTint = new THREE.Color(barkVariant?.tint || '#ffffff');
 
   const effectiveTranslucency = resolveEffectiveTranslucency(p);
   const subThickness = THREE.MathUtils.clamp(p.subsurfaceThickness ?? 0.95, 0.1, 3.0);
@@ -99,7 +122,7 @@ export function attachBotanicalShader(
       : 0.0;
 
   material.customProgramCacheKey = () =>
-    `botany_tri19_${modeIndex}_${barkShaderIndex}_${isFoliage ? 1 : 0}_${p.windEnabled ? 1 : 0}_${multiColorActive > 0.5 ? 1 : 0}_${effectiveTranslucency > 0.03 ? 1 : 0}_${agingUniformVal > 0.01 || lichenUniformVal > 0.01 || basalMossUniformVal > 0.01 ? 1 : 0}`;
+    `botany_tri19_${p.barkType || 'fissured'}_${modeIndex}_${barkShaderIndex}_${isFoliage ? 1 : 0}_${p.windEnabled ? 1 : 0}_${multiColorActive > 0.5 ? 1 : 0}_${effectiveTranslucency > 0.03 ? 1 : 0}_${agingUniformVal > 0.01 || lichenUniformVal > 0.01 || basalMossUniformVal > 0.01 ? 1 : 0}`;
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniform;
@@ -108,6 +131,7 @@ export function attachBotanicalShader(
     shader.uniforms.uWindDir = { value: windDirVec };
     shader.uniforms.uTonalMode = { value: modeIndex };
     shader.uniforms.uBarkShaderMode = { value: barkShaderIndex };
+    shader.uniforms.uBarkShaderTint = { value: barkShaderTint };
     shader.uniforms.uIsFoliage = { value: isFoliage ? 1.0 : 0.0 };
     shader.uniforms.uTreeHeight = { value: Math.max(1.5, p.height) };
     shader.uniforms.uMainColor = { value: colMain };
@@ -149,6 +173,12 @@ export function attachBotanicalShader(
       uniform float uBarkDispScale;
       uniform float uPatternScale;
       attribute float aWeldInv;
+      attribute vec2 aParentBarkUv;
+      attribute float aParentBarkUvValid;
+      attribute float aWeldUvBlend;
+      varying float vBotanyWeld;
+      varying vec2 vBotanyParentBarkUv;
+      varying float vBotanyParentBarkUvValid;
       varying vec3 vBotanyWorldPos;
       varying vec3 vBotanyBarkPos;
       varying vec3 vBotanyObjNormal;
@@ -189,10 +219,11 @@ export function attachBotanicalShader(
         float twigFade = 1.0 - smoothstep(0.55, 0.92, clamp(position.y / max(2.0, ${Math.max(2.0, p.height || 6.5).toFixed(2)}), 0.0, 1.0));
         float weldMask = clamp(aWeldInv, 0.0, 1.0);
         float ampPos = uBarkDispScale * (0.25 + 0.75 * twigFade) * (1.0 - weldMask);
-        float ampNorm = uBarkDispScale * (0.25 + 0.75 * twigFade) * (1.0 - 0.35 * weldMask);
+        float weldAtten = 1.0 - clamp(weldMask, 0.0, 1.0);
+        float ampNorm = uBarkDispScale * (0.25 + 0.75 * twigFade) * weldAtten;
 
         vec3 nObj = normalize(objectNormal);
-        transformed += nObj * (h0 * ampPos);
+        transformed += nObj * (h0 * ampPos * weldAtten);
         vec3 grad = vec3(hx - h0, hy - h0, hz - h0) / eps;
         objectNormal = normalize(nObj - grad * (ampNorm * 1.8));
       }
@@ -204,6 +235,13 @@ export function attachBotanicalShader(
       `
       #include <begin_vertex>
       vBotanyBarkPos = position;
+      vBotanyWeld = clamp(aWeldUvBlend, 0.0, 1.0);
+      #ifdef USE_MAP
+        vBotanyParentBarkUv = (mapTransform * vec3(aParentBarkUv, 1.0)).xy;
+      #else
+        vBotanyParentBarkUv = aParentBarkUv;
+      #endif
+      vBotanyParentBarkUvValid = aParentBarkUvValid;
       ${barkGpuDispCode}
       vBotanyObjNormal = normalize(objectNormal);
       #ifndef FLAT_SHADED
@@ -237,6 +275,7 @@ export function attachBotanicalShader(
         uniform float uTime;
         uniform int uTonalMode;
         uniform int uBarkShaderMode;
+        uniform vec3 uBarkShaderTint;
         uniform float uIsFoliage;
         uniform float uTreeHeight;
         uniform vec3 uMainColor;
@@ -257,6 +296,9 @@ export function attachBotanicalShader(
       uniform float uAgingLevel;
       uniform float uLichenAmount;
       uniform float uBasalMossAmount;
+        varying float vBotanyWeld;
+        varying vec2 vBotanyParentBarkUv;
+        varying float vBotanyParentBarkUvValid;
         varying vec3 vBotanyWorldPos;
         varying vec3 vBotanyBarkPos;
         varying vec3 vBotanyObjNormal;
@@ -368,13 +410,25 @@ export function attachBotanicalShader(
                 (macroMask_m - 0.5) * 0.16
               );
 
-              vec3 triP_m = warpedBarkPos_m * uTriplanarScale;
-              vec3 triW_m = pow(abs(normalize(vBotanyObjNormal)), vec3(4.5));
-              triW_m /= max(0.0001, triW_m.x + triW_m.y + triW_m.z);
-              vec4 triMapX = sampleNoTile(map, triP_m.zy);
-              vec4 triMapY = sampleNoTile(map, triP_m.xz + vec2(0.37, 0.71));
-              vec4 triMapZ = sampleNoTile(map, triP_m.xy + vec2(0.63, 0.29));
-              vec4 sampledDiffuseColor = triMapX * triW_m.x + triMapY * triW_m.y + triMapZ * triW_m.z;
+              vec2 barkUvOffset_m = vec2((macroWave1_m - 0.5) * 0.035, (macroWave2_m - 0.5) * 0.025);
+              vec2 barkUv_m = vMapUv + barkUvOffset_m;
+              vec4 sampledDiffuseColor = sampleNoTile(map, barkUv_m);
+              if (vBotanyWeld > 0.002) {
+                float weldBlend = smoothstep(0.0, 0.92, vBotanyWeld);
+                if (vBotanyParentBarkUvValid > 0.5) {
+                  vec4 trunkSharedCol = sampleNoTile(map, vBotanyParentBarkUv + barkUvOffset_m);
+                  sampledDiffuseColor = mix(sampledDiffuseColor, trunkSharedCol, weldBlend);
+                } else {
+                  vec3 weldP = warpedBarkPos_m * uTriplanarScale;
+                  vec3 weldW = pow(abs(normalize(vBotanyObjNormal)), vec3(4.0));
+                  weldW /= max(0.0001, weldW.x + weldW.y + weldW.z);
+                  vec4 trunkProjCol =
+                    sampleNoTile(map, weldP.zy) * weldW.x +
+                    sampleNoTile(map, weldP.xz + vec2(0.37, 0.71)) * weldW.y +
+                    sampleNoTile(map, weldP.xy + vec2(0.63, 0.29)) * weldW.z;
+                  sampledDiffuseColor = mix(sampledDiffuseColor, trunkProjCol, weldBlend);
+                }
+              }
               // Luminance-preserving tint preserves multi-tone bark crust (ash rims, terracotta flakes, deep crevices)
               // instead of darkening/crushing grey & warm highlights under saturated trunk vertex colors
               float vLuma_m = max(0.08, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
@@ -383,17 +437,8 @@ export function attachBotanicalShader(
               diffuseColor.rgb = sampledDiffuseColor.rgb * trunkHueNorm_m * vertexAO_m;
               diffuseColor.a *= sampledDiffuseColor.a;
 
-              // 1B. The Grove Double-Scale Rotated Triplanar (37 deg @ 0.27x) -> 0% tiling + organic patina
-              mat3 groveRot = mat3(
-                0.80, 0.0,  0.60,
-                0.0,  1.0,  0.0,
-               -0.60, 0.0,  0.80
-              );
-              vec3 pMacro = (groveRot * warpedBarkPos_m) * (uTriplanarScale * 0.27) + vec3(13.7, 4.2, 9.1);
-              vec3 macroTriCol =
-                sampleNoTile(map, pMacro.zy).rgb * triW_m.x +
-                sampleNoTile(map, pMacro.xz + vec2(0.37, 0.71)).rgb * triW_m.y +
-                sampleNoTile(map, pMacro.xy + vec2(0.63, 0.29)).rgb * triW_m.z;
+              // 1B. Double-Scale UV Macro-Patina along the branch axis -> 0% tiling + organic patina
+              vec3 macroTriCol = sampleNoTile(map, barkUv_m * 0.32 + vec2(3.7, 1.9)).rgb;
               diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.65 + macroTriCol * 0.75), 0.35);
 
               // 2. Large-scale natural tonal modulation (~2.5m variation)
@@ -424,7 +469,7 @@ export function attachBotanicalShader(
                 float agingL = clamp(uAgingLevel, 0.0, 1.35);
                 float lumaBark = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
                 float creviceMask = 1.0 - smoothstep(0.18, 0.55, lumaBark);
-                diffuseColor.rgb *= mix(1.0, 0.50, creviceMask * min(1.0, agingL));
+                diffuseColor.rgb *= mix(1.0, 0.68, creviceMask * min(1.0, agingL));
 
                 // Basal & north-side moss colonies driven by uBasalMossAmount
                 float mossAmt = clamp(max(uBasalMossAmount, agingL * 0.75), 0.0, 1.35);
@@ -472,13 +517,8 @@ export function attachBotanicalShader(
               (macroMask_r - 0.5) * 0.16
             );
             #ifdef USE_ROUGHNESSMAP
-              vec3 triP_r = warpedBarkPos_r * uTriplanarScale;
-              vec3 triW_r = pow(abs(normalize(vBotanyObjNormal)), vec3(4.5));
-              triW_r /= max(0.0001, triW_r.x + triW_r.y + triW_r.z);
-              float triRX = sampleNoTile(roughnessMap, triP_r.zy).g;
-              float triRY = sampleNoTile(roughnessMap, triP_r.xz + vec2(0.37, 0.71)).g;
-              float triRZ = sampleNoTile(roughnessMap, triP_r.xy + vec2(0.63, 0.29)).g;
-              roughnessFactor *= (triRX * triW_r.x + triRY * triW_r.y + triRZ * triW_r.z);
+              vec2 barkUv_r = vRoughnessMapUv + vec2((macroWave1_r - 0.5) * 0.035, (macroWave2_r - 0.5) * 0.025);
+              roughnessFactor *= sampleNoTile(roughnessMap, barkUv_r).g;
             #endif
             float basalNoise_r = ((macroWave1_r * 0.6 + macroWave2_r * 0.4) - 0.5) * 0.55;
             float basalFactor_r = 1.0 - smoothstep(0.10, 1.45, wp_r.y + basalNoise_r);
@@ -486,53 +526,6 @@ export function attachBotanicalShader(
             float youngBarkMask_r = smoothstep(0.45, 0.92, wp_r.y / max(1.0, uTreeHeight));
             roughnessFactor = mix(roughnessFactor, 0.78, youngBarkMask_r * 0.45);
             roughnessFactor = clamp(roughnessFactor, 0.64, 0.99);
-            `
-          )
-          .replace(
-            '#include <normal_fragment_maps>',
-            `
-            #ifdef USE_NORMALMAP_TANGENTSPACE
-              vec3 wp_n = vBotanyBarkPos;
-              float macroWave1_n = sin(wp_n.x * 1.7 + cos(wp_n.y * 1.1 + wp_n.z * 1.5)) * 0.5 + 0.5;
-              float macroWave2_n = cos(wp_n.z * 2.3 - sin(wp_n.y * 0.85 - wp_n.x * 1.9)) * 0.5 + 0.5;
-              float macroMask_n = mix(macroWave1_n, macroWave2_n, 0.5);
-              vec3 warpedBarkPos_n = wp_n + vec3(
-                (macroWave1_n - 0.5) * 0.16,
-                (macroWave2_n - 0.5) * 0.12,
-                (macroMask_n - 0.5) * 0.16
-              );
-              vec3 triP_n = warpedBarkPos_n * uTriplanarScale;
-              vec3 triN_obj = normalize(vBotanyObjNormal);
-              vec3 triW_n = pow(abs(triN_obj), vec3(4.5));
-              triW_n /= max(0.0001, triW_n.x + triW_n.y + triW_n.z);
-
-              vec3 triNX = sampleNoTile(normalMap, triP_n.zy).xyz * 2.0 - 1.0;
-              vec3 triNY = sampleNoTile(normalMap, triP_n.xz + vec2(0.37, 0.71)).xyz * 2.0 - 1.0;
-              vec3 triNZ = sampleNoTile(normalMap, triP_n.xy + vec2(0.63, 0.29)).xyz * 2.0 - 1.0;
-
-              triNX.xy *= normalScale;
-              triNY.xy *= normalScale;
-              triNZ.xy *= normalScale;
-
-              // Whiteout Triplanar normal blending in object space -> view space via vertex-computed basis
-              vec3 worldPerturbX = vec3(0.0, triNX.y, triNX.x);
-              vec3 worldPerturbY = vec3(triNY.x, 0.0, triNY.y);
-              vec3 worldPerturbZ = vec3(triNZ.x, triNZ.y, 0.0);
-              vec3 blendedObjN = normalize(
-                triN_obj +
-                worldPerturbX * triW_n.x +
-                worldPerturbY * triW_n.y +
-                worldPerturbZ * triW_n.z
-              );
-              normal = normalize(
-                vTriBasisX * blendedObjN.x +
-                vTriBasisY * blendedObjN.y +
-                vTriBasisZ * blendedObjN.z
-              );
-              #ifdef DOUBLE_SIDED
-                normal = normal * faceDirection;
-              #endif
-            #endif
             `
           );
       }
@@ -589,6 +582,11 @@ export function attachBotanicalShader(
             totalEmissiveRadiance += magmaCol * emberCrack * max(0.65, uEmissiveIntensity * 1.4) * emberPulse;
           #endif
         #endif
+
+          #if BOTANY_IS_FOLIAGE == 0 && BOTANY_BARK_MODE >= 8
+            reflectedLight.directDiffuse *= mix(vec3(1.0), uBarkShaderTint, 0.42);
+            reflectedLight.indirectDiffuse *= mix(vec3(1.0), uBarkShaderTint, 0.42);
+          #endif
 
         // Mode 0: Natural Botanical Subsurface Scattering + Subtle Multi-Tone Organic Depth
         #if BOTANY_TONAL_MODE == 0
@@ -965,4 +963,5 @@ export function attachBotanicalShader(
       );
     }
   };
+  material.needsUpdate = true;
 }

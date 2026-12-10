@@ -331,7 +331,7 @@ Devuelve SOLO JSON válido con esta estructura exacta:
         return fetch(`${base}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(55000),
+          signal: AbortSignal.timeout(90000),
           body: JSON.stringify(bodyObj),
         }).catch(() => null);
       };
@@ -361,7 +361,17 @@ Devuelve SOLO JSON válido con esta estructura exacta:
       const d = await r.json();
       const rawReply =
         d?.message?.content || d?.response || d?.message?.thinking || '';
-      const parsed = parseLooseJson(rawReply);
+      let parsed = parseLooseJson(rawReply);
+      if (!parsed || !(parsed.customElement || parsed.identifiedName || parsed.kingdom)) {
+        // Esquema estricto/estructurado falló → reintenta con format:'json' simple
+        const rSimple = await callOllama(shouldSendImage, true, false);
+        if (rSimple && rSimple.ok) {
+          const dSimple = await rSimple.json();
+          const rawSimple =
+            dSimple?.message?.content || dSimple?.response || dSimple?.message?.thinking || '';
+          parsed = parseLooseJson(rawSimple);
+        }
+      }
       if (parsed && (parsed.customElement || parsed.identifiedName || parsed.kingdom)) {
         return {
           result: parsed,

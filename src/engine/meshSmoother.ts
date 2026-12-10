@@ -9,14 +9,111 @@ function posKey(x: number, y: number, z: number): string {
 /**
  * Recomputes true area-weighted smooth vertex normals welded by 3D vertex position
  * (handling both indexed and non-indexed geometries as well as UV/color seams).
+ * When `creaseAngleDeg < 179`, splits sharp edges whose dihedral angle exceeds the threshold.
  */
-export function recomputeWeldedSmoothNormals(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+export function recomputeWeldedSmoothNormals(
+  geo: THREE.BufferGeometry,
+  creaseAngleDeg = 180
+): THREE.BufferGeometry {
+  if (creaseAngleDeg < 179 && geo.index) {
+    const nonIdx = geo.toNonIndexed();
+    geo.setIndex(null);
+    for (const key of Object.keys(nonIdx.attributes)) {
+      geo.setAttribute(key, nonIdx.getAttribute(key));
+    }
+  }
+
   const pos = geo.attributes.position;
   if (!pos || pos.count < 3) return geo;
 
   const index = geo.index;
   const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
   if (triCount === 0) return geo;
+
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+
+  if (creaseAngleDeg < 179) {
+    const cosCrease = Math.cos(THREE.MathUtils.degToRad(creaseAngleDeg));
+    const faceWeighted = new Float32Array(triCount * 3);
+    const faceUnit = new Float32Array(triCount * 3);
+    const buckets = new Map<string, Array<{ tri: number; vert: number }>>();
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = t * 3;
+      const i1 = t * 3 + 1;
+      const i2 = t * 3 + 2;
+      p0.fromBufferAttribute(pos, i0);
+      p1.fromBufferAttribute(pos, i1);
+      p2.fromBufferAttribute(pos, i2);
+      e1.subVectors(p1, p0);
+      e2.subVectors(p2, p0);
+      fn.crossVectors(e1, e2);
+
+      faceWeighted[t * 3] = fn.x;
+      faceWeighted[t * 3 + 1] = fn.y;
+      faceWeighted[t * 3 + 2] = fn.z;
+      const len = fn.length();
+      if (len > 1e-8) {
+        faceUnit[t * 3] = fn.x / len;
+        faceUnit[t * 3 + 1] = fn.y / len;
+        faceUnit[t * 3 + 2] = fn.z / len;
+      }
+
+      for (const vi of [i0, i1, i2]) {
+        const k = posKey(pos.getX(vi), pos.getY(vi), pos.getZ(vi));
+        let list = buckets.get(k);
+        if (!list) {
+          list = [];
+          buckets.set(k, list);
+        }
+        list.push({ tri: t, vert: vi });
+      }
+    }
+
+    const normArr = new Float32Array(pos.count * 3);
+    buckets.forEach((items) => {
+      for (const item of items) {
+        const t = item.tri;
+        const ux = faceUnit[t * 3];
+        const uy = faceUnit[t * 3 + 1];
+        const uz = faceUnit[t * 3 + 2];
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        for (const peer of items) {
+          const pt = peer.tri;
+          const dot =
+            ux * faceUnit[pt * 3] +
+            uy * faceUnit[pt * 3 + 1] +
+            uz * faceUnit[pt * 3 + 2];
+          if (pt === t || dot >= cosCrease) {
+            sx += faceWeighted[pt * 3];
+            sy += faceWeighted[pt * 3 + 1];
+            sz += faceWeighted[pt * 3 + 2];
+          }
+        }
+        const sLen = Math.hypot(sx, sy, sz);
+        const vi = item.vert;
+        if (sLen > 1e-8) {
+          normArr[vi * 3] = sx / sLen;
+          normArr[vi * 3 + 1] = sy / sLen;
+          normArr[vi * 3 + 2] = sz / sLen;
+        } else {
+          normArr[vi * 3] = 0;
+          normArr[vi * 3 + 1] = 1;
+          normArr[vi * 3 + 2] = 0;
+        }
+      }
+    });
+
+    geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    return geo;
+  }
 
   const accum = new Map<string, [number, number, number]>();
   const vertKeys = new Array<string>(pos.count);
@@ -28,13 +125,6 @@ export function recomputeWeldedSmoothNormals(geo: THREE.BufferGeometry): THREE.B
       accum.set(k, [0, 0, 0]);
     }
   }
-
-  const p0 = new THREE.Vector3();
-  const p1 = new THREE.Vector3();
-  const p2 = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  const fn = new THREE.Vector3();
 
   for (let t = 0; t < triCount; t++) {
     const i0 = index ? index.getX(t * 3) : t * 3;

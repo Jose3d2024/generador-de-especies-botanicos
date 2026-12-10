@@ -45,6 +45,13 @@ export interface HybridGenerationResult {
   lineageSummary: string;
 }
 
+export interface HybridGenerationOptions {
+  currentPresetId?: string;
+  donorAId?: string;
+  donorBId?: string;
+  novelty?: number;
+}
+
 export interface InventedSpeciesIdentity {
   name: string;
   scientificName: string;
@@ -434,19 +441,25 @@ const AQUATIC_ARCHETYPES: AquaticArchetype[] = [
  * from multiple catalog species (including AI-created species & elements) while enforcing
  * strict anatomical attachment and proportional unity ("que se vea una unidad, no trozos").
  */
-export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerationResult {
+export function synthesizeHybridSpecies(options: HybridGenerationOptions = {}): HybridGenerationResult {
   const customSpecies = loadSavedCustomSpecies();
   const unifiedLibrary = getUnifiedPartsLibrary();
   const pool = [...customSpecies, ...SPECIES_CATALOG];
   const existingNames = pool.map((s) => s.name);
-  const donorA = pick(pool);
-  let donorB = pick(pool);
+  const donorA = pool.find((species) => species.id === options.donorAId) || pick(pool);
+  const explicitlySelectedDonorB = pool.find((species) => species.id === options.donorBId);
+  let donorB = explicitlySelectedDonorB || pick(pool);
   let guard = 0;
-  while ((donorB.id === donorA.id || donorB.id === currentPresetId) && guard < 12) {
+  while (
+    (donorB.id === donorA.id ||
+      (!explicitlySelectedDonorB && donorB.id === options.currentPresetId)) &&
+    guard < 12
+  ) {
     donorB = pick(pool);
     guard++;
   }
   const donorC = pick(pool);
+  const novelty = THREE.MathUtils.clamp(options.novelty ?? 0.65, 0, 1);
 
   const pA = { ...DEFAULT_TREE_PARAMS, ...donorA.params };
   const pB = { ...DEFAULT_TREE_PARAMS, ...donorB.params };
@@ -484,10 +497,26 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
     'moss_rock_colony',
     'aquatic_reef_hybrid',
   ];
-  const family = pick(families);
+  const familyByGroup: Record<string, HybridFamily> = {
+    composed: 'composed_modular_hybrid',
+    sympodial: 'sympodial_chimera',
+    weeping: 'weeping_hybrid',
+    monopodial: 'monopodial_conifer',
+    palm: 'palm_stipe',
+    cactus: 'cactus_hybrid',
+    bamboo: 'bamboo_grove',
+    alien: 'alien_chimera',
+    moss: 'moss_rock_colony',
+    aquatic: 'aquatic_reef_hybrid',
+  };
+  const compatibleFamilies = [...new Set([
+    familyByGroup[resolveHybridGroupKey(pA)] || 'sympodial_chimera',
+    familyByGroup[resolveHybridGroupKey(pB)] || 'sympodial_chimera',
+  ])];
+  const family = Math.random() < novelty ? pick(families) : pick(compatibleFamilies);
 
   // Rich polychrome & mottled shader selection across donors + palette presets (avoiding muddy gray RGB blends)
-  const useExoticShader = Math.random() < 0.84;
+  const useExoticShader = Math.random() < 0.30 + novelty * 0.54;
   const palPreset = pick(TONAL_PALETTE_PRESETS);
 
   let tonalMode: TonalShaderMode = 'natural_botanical';
@@ -520,7 +549,7 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
   }
 
   // Pull distinct vivid roles rather than averaging opposite hues into muddy lime/brown
-  const usePresetColors = Math.random() < 0.55;
+  const usePresetColors = Math.random() < 0.25 + novelty * 0.30;
   const colorTrunk = usePresetColors ? palPreset.colorTrunk : pA.colorTrunk;
   const colorLeafMain = usePresetColors ? palPreset.colorLeafMain : pB.colorLeafMain;
   const colorLeafTip = usePresetColors ? palPreset.colorLeafTip : pC.colorLeafTip;
@@ -569,6 +598,7 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
 
     const stemPart = pickLibraryPart('stem');
     const canopyPart = pickLibraryPart('canopy');
+    const leafPart = pickLibraryPart('leaf');
     const surfacePart = pickLibraryPart('surface');
     const hangingPart = pickLibraryPart('hanging');
     const tipPart = pickLibraryPart('tip');
@@ -616,9 +646,9 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
       cupDepth: canopyPart?.customElementPatch?.cupDepth ?? Number(randRange(0.2, 0.72).toFixed(2)),
       spiralTurns: stemPart?.customElementPatch?.spiralTurns ?? Number(randRange(1.0, 2.0).toFixed(2)),
       spiralArms: stemPart?.customElementPatch?.spiralArms ?? Math.round(randRange(2, 9)),
-      stemCount: stemPart?.customElementPatch?.stemCount ?? Math.round(randRange(1, 9)),
+      stemCount: stemPart?.customElementPatch?.stemCount ?? Math.round(randRange(1, 6)),
       trunkBentS: stemPart?.customElementPatch?.trunkBentS ?? Number(randRange(0.18, 0.78).toFixed(2)),
-      branchSpread: stemPart?.customElementPatch?.branchSpread ?? Number(randRange(0.42, 0.95).toFixed(2)),
+      branchSpread: stemPart?.customElementPatch?.branchSpread ?? Number(randRange(0.72, 1.12).toFixed(2)),
       branchDroop: stemPart?.customElementPatch?.branchDroop ?? Number(randRange(-0.1, 0.55).toFixed(2)),
       thornDensity: surfacePart?.customElementPatch?.thornDensity ?? Number(randRange(0.15, 0.85).toFixed(2)),
       thornLength: surfacePart?.customElementPatch?.thornLength ?? Number(randRange(0.65, 1.35).toFixed(2)),
@@ -631,6 +661,14 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
       tipBubbleScale: canopyPart?.customElementPatch?.tipBubbleScale ?? Number(randRange(0.75, 1.35).toFixed(2)),
     };
 
+    const leafDesign = leafPart?.customLeafDesign;
+    const customLeaf = leafDesign
+      ? {
+          ...leafDesign,
+          profile: leafDesign.profile.map((point) => ({ ...point })),
+          polarContourMultipliers: leafDesign.polarContourMultipliers?.map((point) => ({ ...point })),
+        }
+      : baseParams.customLeaf;
     const height = Number(randRange(3.8, 6.8).toFixed(1));
     const effectiveTonalMode =
       shaderPart?.tonalMode && shaderPart.tonalMode !== 'natural_botanical'
@@ -645,6 +683,10 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
       presetId: donorA.id,
       engine: 'composed_custom',
       foliageType: 'ai_custom_element',
+      customLeaf,
+      colorLeafMain: leafDesign?.colorBase || baseParams.colorLeafMain,
+      colorLeafTip: leafDesign?.colorTip || baseParams.colorLeafTip,
+      colorAccent: leafDesign?.colorEdge || baseParams.colorAccent,
       barkType: barkChoice,
       height,
       radius: Number(randRange(0.26, 0.48).toFixed(2)),
@@ -671,7 +713,7 @@ export function synthesizeHybridSpecies(currentPresetId?: string): HybridGenerat
       params: modularParams,
       hybridName: invented.name,
       scientificName: invented.scientificName,
-      lineageSummary: `Cruce modular (${stemShort} × ${canopyShort}) → Tallo: ${stemPart?.name || stemChoice} + Copa: ${canopyPart?.name || canopyChoice} + Sup.: ${surfacePart?.name || surfaceChoice} + Corteza: ${barkChoice}`,
+      lineageSummary: `Cruce modular (${stemShort} × ${canopyShort}) → Tallo: ${stemPart?.name || stemChoice} + Copa: ${canopyPart?.name || canopyChoice} + Hoja: ${leafPart?.name || 'heredada'} + Sup.: ${surfacePart?.name || surfaceChoice} + Corteza: ${barkChoice}`,
     };
   }
 

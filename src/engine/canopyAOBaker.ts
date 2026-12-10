@@ -13,11 +13,11 @@ import * as THREE from 'three';
 export type RenderViewMode = 'standard' | 'scribed' | 'ao' | 'albedo' | 'subsurface';
 
 export const RENDER_VIEW_MODE_META: Record<RenderViewMode, { label: string; short: string; icon: string; hint: string }> = {
-  standard: { label: 'Standard', short: 'Std', icon: '🌳', hint: 'Render PBR completo con luces, sombras y shaders' },
-  scribed: { label: 'Scribed / Wireframe', short: 'Wire', icon: '🕸️', hint: 'Superficie blanca con alambre de topología (segmentos y soldaduras)' },
-  ao: { label: 'AO (Oclusión)', short: 'AO', icon: '🌑', hint: 'Muestra solo la oclusión ambiental calculada por vértice' },
-  albedo: { label: 'Albedo Check', short: 'Albedo', icon: '🎨', hint: 'Color base sin iluminación para revisar texturas y paletas' },
-  subsurface: { label: 'Subsurface Check', short: 'SSS', icon: '🍃', hint: 'Visualiza la translucidez de hojas frente a la madera' },
+  standard: { label: 'Estándar PBR', short: 'PBR', icon: '🌳', hint: 'Render completo con luces, sombras y materiales PBR' },
+  scribed: { label: 'Alambre / Malla', short: 'Malla', icon: '🕸️', hint: 'Superficie blanca con alambre de topología (segmentos y soldaduras)' },
+  ao: { label: 'Oclusión ambiental', short: 'AO', icon: '🌑', hint: 'Muestra solo la oclusión ambiental calculada por vértice' },
+  albedo: { label: 'Color base (Albedo)', short: 'Color', icon: '🎨', hint: 'Color base sin iluminación para revisar texturas y paletas' },
+  subsurface: { label: 'Translucidez (SSS)', short: 'SSS', icon: '🍃', hint: 'Visualiza la translucidez de hojas frente a la madera' },
 };
 
 export interface CanopyAOOptions {

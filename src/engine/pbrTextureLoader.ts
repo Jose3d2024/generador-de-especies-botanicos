@@ -222,7 +222,7 @@ export async function applySpeciesRealPBRToMaterial(
   material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
   speciesId: string,
   target: 'bark' | 'foliage',
-  options?: { normalStrength?: number; normalScale?: number }
+  options?: { normalStrength?: number; normalScale?: number; aoIntensity?: number }
 ): Promise<boolean> {
   const maps = await getSpeciesPBRMaps(speciesId, target, {
     normalStrength: options?.normalStrength,
@@ -233,7 +233,7 @@ export async function applySpeciesRealPBRToMaterial(
   material.normalMap = maps.normalMap;
   material.roughnessMap = maps.roughnessMap;
   material.aoMap = maps.aoMap;
-  material.aoMapIntensity = target === 'bark' ? 0.75 : 0.55;
+  material.aoMapIntensity = options?.aoIntensity ?? (target === 'bark' ? 0.75 : 0.55);
   if (target === 'bark') {
     material.color.setHex(0xffffff);
   }

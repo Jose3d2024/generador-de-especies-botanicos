@@ -65,12 +65,21 @@ import {
   DEFAULT_CUSTOM_ELEMENT,
   LOD_MULT,
   ResolvedInstanceColors,
+  ActiveStemTubeOverrides,
+  applyParametricTrunkDeform,
+  buildDeformedStemCurve,
   buildSmoothCurveTube,
   colorizeGeometryByHeight,
+  evalWorldSpineOffset,
   resolveInstanceColors,
   resolveMossPalette,
   resolveStemColor,
+  setActiveStemTubeOverrides,
 } from './composed/shared';
+import { buildCustomLeafCluster, buildCustomLeafGeometry } from './customLeafBuilder';
+import { buildCustomFlowerGeometry } from './composed/flowerBuilder';
+import { DEFAULT_CUSTOM_FLOWER_DESIGN } from '../data/flowerLibrary';
+import { DEFAULT_CUSTOM_LEAF_DESIGN } from '../data/leafLibrary';
 
 import {
   applySurfaceElementGeometries,
@@ -195,7 +204,10 @@ export function generateComposedBotanicalGeometry(
   const colFlower = mossPalette ? mossPalette.midMoss : p.colorFlower || colLeafTip;
   const colAccent = mossPalette ? mossPalette.tipMoss : p.colorAccent || '#38bdf8';
 
-  const radialSegs = Math.max(6, Math.round(10 * densityMult));
+  const radialSegs = el.radialSides
+    ? Math.max(3, Math.min(64, Math.round(el.radialSides)))
+    : Math.max(6, Math.round(10 * densityMult));
+  const iso = p.isolatedPartPreview || 'none';
   const mainStemCurves: { curve: THREE.CatmullRomCurve3; rStart: number; rEnd: number }[] = [];
   const canopyAttachmentNodes: {
     pos: THREE.Vector3;
@@ -223,6 +235,265 @@ export function generateComposedBotanicalGeometry(
     el.canopyElement === 'lacy_veil_spiked_mushroom' ||
     isSynthesizedFloralOrUmbelHead;
   const isMultiStalkColony = el.stemStructure === 'multi_stalk_umbel_colony';
+  const isSoftLeafCanopy =
+    isMossyDeadwoodTrunk ||
+    el.canopyElement === 'cloud_bonsai_pads' ||
+    el.canopyElement === 'conifer_needle_brushes' ||
+    el.canopyElement === 'stem_hugging_leaves' ||
+    el.canopyElement === 'moss_velvet_mantle' ||
+    el.canopyElement === 'whorled_calamites_plumes' ||
+    el.canopyElement === 'thorn_spur_clusters' ||
+    (el.canopyElement === 'custom_leaf_lamina' && !isSynthesizedFloralOrUmbelHead);
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ISOLATED PART PREVIEW MODES (Taller 3D individual part sculpting)
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (iso === 'leaf') {
+    const leafDesign = p.customLeaf || DEFAULT_CUSTOM_LEAF_DESIGN;
+    const showcaseLen = THREE.MathUtils.clamp((p.leafScale || 1.0) * 1.22, 0.85, 1.55);
+    const leafGeo = ensureStandardAttributes(
+      buildCustomLeafGeometry(leafDesign, showcaseLen, 'ultra', rand)
+    );
+    detailGeometries.push(leafGeo);
+    return { bodyGeometries: [], detailGeometries, skeletonCurves: [], canopyNodes: [] };
+  }
+
+  if (iso === 'flower') {
+    const flowerDesign = p.customFlower || DEFAULT_CUSTOM_FLOWER_DESIGN;
+    const flowerGeos = buildCustomFlowerGeometry(flowerDesign, { densityMult, rand });
+    for (const fg of flowerGeos) detailGeometries.push(ensureStandardAttributes(fg));
+    return { bodyGeometries, detailGeometries, skeletonCurves: [], canopyNodes: [] };
+  }
+
+  if (iso === 'surface') {
+    const pts = [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.05 * gnarl, 1.5, 0),
+      new THREE.Vector3(0, 3.0, 0),
+    ];
+    const colCurve = new THREE.CatmullRomCurve3(pts);
+    bodyGeometries.push(
+      buildSmoothCurveTube(
+        pts,
+        0.4,
+        0.32,
+        Math.max(14, Math.round(18 * densityMult)),
+        radialSegs,
+        colTrunkDark,
+        colTrunk,
+        rand,
+        Math.max(3, Math.round(el.fluteCount ?? 6)),
+        0.08,
+        false,
+        { capTop: true, capBottom: true }
+      )
+    );
+    mainStemCurves.push({ curve: colCurve, rStart: 0.4, rEnd: 0.32 });
+    applySurfaceElementGeometries(
+      el.surfaceElement,
+      mainStemCurves,
+      bodyGeometries,
+      detailGeometries,
+      colTrunk,
+      colTrunkDark,
+      colLeafMain,
+      colLeafTip,
+      colFlower,
+      colAccent,
+      leafScale,
+      densityMult,
+      el.thornDensity ?? 0.35,
+      el.thornLength ?? 0.9,
+      rand,
+      el.thornCurvature ?? 0.3
+    );
+    return { bodyGeometries, detailGeometries, skeletonCurves: mainStemCurves, canopyNodes: [] };
+  }
+
+  if (iso === 'hanging') {
+    const pts = [
+      new THREE.Vector3(-1.35, 2.55, 0),
+      new THREE.Vector3(0, 2.75, 0),
+      new THREE.Vector3(1.35, 2.55, 0),
+    ];
+    const barCurve = new THREE.CatmullRomCurve3(pts);
+    bodyGeometries.push(
+      buildSmoothCurveTube(
+        pts,
+        0.12,
+        0.09,
+        12,
+        Math.max(6, Math.min(16, radialSegs)),
+        colTrunkDark,
+        colTrunk,
+        rand,
+        4,
+        0.05,
+        false
+      )
+    );
+    const barEntry = { curve: barCurve, rStart: 0.12, rEnd: 0.09 };
+    mainStemCurves.push(barEntry);
+    applyHangingElementGeometries(
+      el.hangingElement === 'none' ? 'weeping_filaments' : el.hangingElement,
+      Math.max(1, Math.round((el.filamentCount ?? 24) * Math.min(1.4, densityMult))),
+      THREE.MathUtils.clamp(el.filamentLength ?? 1.2, 0.2, 3.5),
+      [barEntry],
+      3.2,
+      0.25,
+      leafScale,
+      colTrunk,
+      colTrunkDark,
+      colLeafMain,
+      colLeafTip,
+      colFlower,
+      colAccent,
+      bodyGeometries,
+      detailGeometries,
+      rand,
+      [barEntry]
+    );
+    return { bodyGeometries, detailGeometries, skeletonCurves: mainStemCurves, canopyNodes: [] };
+  }
+
+  if (iso === 'branches') {
+    setActiveStemTubeOverrides({
+      radialSides: el.radialSides,
+      profile: el.crossSectionProfile,
+      fluteCount: el.fluteCount,
+      radialDepth: el.radialDepth,
+      twistTurns: el.twistAngle,
+      taperRatio: el.taperRatio,
+      capTop: true,
+      totalHeight: H,
+      baseRadius: R,
+    });
+    try {
+      const collarH = Math.max(0.45, H * 0.1);
+      const collarPts = [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, collarH * 0.5, 0),
+        new THREE.Vector3(0, collarH, 0),
+      ];
+      const collarR0 = Math.max(0.14, R * 0.95);
+      const collarR1 = Math.max(0.1, R * 0.65);
+      bodyGeometries.push(
+        buildSmoothCurveTube(
+          collarPts,
+          collarR0,
+          collarR1,
+          8,
+          radialSegs,
+          colTrunkDark,
+          colTrunk,
+          rand,
+          Math.max(3, Math.round(el.fluteCount ?? 6)),
+          0.1,
+          false
+        )
+      );
+      const forkOrigin = new THREE.Vector3(0, collarH, 0);
+      const boughCount = Math.max(
+        2,
+        Math.min(12, Math.round(el.primaryBranchCount ?? p.branchCount ?? 5))
+      );
+      const spreadMult = THREE.MathUtils.clamp(el.branchSpread ?? 0.85, 0.4, 1.4);
+      const droop = THREE.MathUtils.clamp(el.branchDroop ?? 0.1, 0, 0.85);
+      const chaos = THREE.MathUtils.clamp(el.branchChaos ?? 0, 0, 1);
+
+      for (let b = 0; b < boughCount; b++) {
+        const bYaw =
+          (b / boughCount) * Math.PI * 2 +
+          (rand() - 0.5) * (0.2 + chaos * 0.9);
+        const bSpread =
+          H *
+          (0.28 + (b % 2) * 0.1) *
+          spreadMult *
+          (1 + (rand() - 0.5) * chaos * 0.5);
+        const bRise = H * (0.36 + (rand() - 0.5) * chaos * 0.16);
+
+        const pts: THREE.Vector3[] = [new THREE.Vector3(0, collarH - collarR1 * 0.45, 0)];
+        for (let s = 0; s <= 4; s++) {
+          const st = s / 4;
+          const kinkYaw = bYaw + Math.sin(st * Math.PI * 2.2 + b) * 0.28 * chaos;
+          const reach = bSpread * st;
+          const archY =
+            forkOrigin.y +
+            bRise * Math.pow(st, 0.72) -
+            H * 0.28 * droop * Math.pow(st, 1.65) +
+            Math.sin(st * Math.PI * 2.0 + b * 1.3) * H * 0.05 * chaos;
+          pts.push(
+            new THREE.Vector3(
+              forkOrigin.x + Math.cos(kinkYaw) * reach,
+              Math.max(0.08, archY),
+              forkOrigin.z + Math.sin(kinkYaw) * reach
+            )
+          );
+        }
+
+        const bRStart = collarR1 * 0.68;
+        const bREnd = bRStart * 0.24;
+        bodyGeometries.push(
+          buildSmoothCurveTube(
+            pts,
+            bRStart,
+            bREnd,
+            Math.max(12, Math.round(16 * densityMult)),
+            radialSegs,
+            colTrunkDark,
+            colTrunk,
+            rand,
+            5,
+            0.1,
+            false
+          )
+        );
+        const bCurve = new THREE.CatmullRomCurve3(pts);
+        mainStemCurves.push({ curve: bCurve, rStart: bRStart, rEnd: bREnd });
+
+        const subCount = chaos > 0.45 ? 2 : 1;
+        for (let sc = 0; sc < subCount; sc++) {
+          const side = sc % 2 === 0 ? 1 : -1;
+          const tAttach = 0.45 + sc * 0.22;
+          const subOrigin = bCurve.getPointAt(tAttach);
+          const subYaw = bYaw + side * (0.55 + rand() * 0.35 * (0.5 + chaos));
+          const subLen = bSpread * (0.45 + rand() * 0.18);
+          const subPts = [
+            subOrigin.clone(),
+            new THREE.Vector3(
+              subOrigin.x + Math.cos(subYaw) * subLen * 0.52,
+              Math.max(0.08, subOrigin.y + subLen * (0.24 - droop * 0.35)),
+              subOrigin.z + Math.sin(subYaw) * subLen * 0.52
+            ),
+            new THREE.Vector3(
+              subOrigin.x + Math.cos(subYaw + side * 0.15 * chaos) * subLen,
+              Math.max(0.06, subOrigin.y + subLen * (0.35 - droop * 0.72)),
+              subOrigin.z + Math.sin(subYaw + side * 0.15 * chaos) * subLen
+            ),
+          ];
+          bodyGeometries.push(
+            buildSmoothCurveTube(
+              subPts,
+              bRStart * 0.44,
+              bREnd * 0.42,
+              8,
+              Math.max(5, radialSegs - 2),
+              colTrunkDark,
+              colTrunk,
+              rand,
+              4,
+              0.08,
+              true
+            )
+          );
+        }
+      }
+    } finally {
+      setActiveStemTubeOverrides(null);
+    }
+
+    return { bodyGeometries, detailGeometries: [], skeletonCurves: mainStemCurves, canopyNodes: [] };
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // DIRECT IMAGE-TO-3D RECONSTRUCTION ENGINE ('photo_sculpted_reconstruction')
@@ -289,7 +560,19 @@ export function generateComposedBotanicalGeometry(
     for (let k = 0; k <= 6; k++) {
       const yN = (k / 6) * (stemTop * 1.06);
       const sl = sampleSlice(yN);
-      stemPts.push(new THREE.Vector3(sl.cx * totalW * 0.85, yN * totalH, Math.sin(k * 0.7) * totalW * 0.02));
+      let sx = sl.cx * totalW * 0.85;
+      let sz = Math.sin(k * 0.7) * totalW * 0.02;
+
+      // Apply extra S-curve or lean displacement if extracted from photo
+      if (Array.isArray(el.trunkCurvePoints) && el.trunkCurvePoints.length > 0) {
+        const pIdx = Math.min(el.trunkCurvePoints.length - 1, Math.floor((k / 6) * (el.trunkCurvePoints.length - 1)));
+        sx += el.trunkCurvePoints[pIdx] * totalW * 0.45;
+      }
+      if (typeof el.trunkLeanAngle === 'number') {
+        sx += Math.sin(el.trunkLeanAngle) * (yN * totalH);
+      }
+
+      stemPts.push(new THREE.Vector3(sx, yN * totalH, sz));
     }
     const baseSl = sampleSlice(0.05);
     const neckSl = sampleSlice(stemTop);
@@ -563,10 +846,85 @@ export function generateComposedBotanicalGeometry(
     };
   }
 
+  if (iso === 'canopy') {
+    const pedicelPts = [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.22, 0),
+      new THREE.Vector3(0, 0.45, 0),
+    ];
+    bodyGeometries.push(
+      buildSmoothCurveTube(
+        pedicelPts,
+        0.1,
+        0.06,
+        6,
+        Math.max(6, Math.min(16, radialSegs)),
+        colTrunkDark,
+        colTrunk,
+        rand,
+        4,
+        0.04,
+        false
+      )
+    );
+    const refCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.9, 0),
+      new THREE.Vector3(0, 1.8, 0),
+    ]);
+    mainStemCurves.push({ curve: refCurve, rStart: 0.1, rEnd: 0.06 });
+    canopyAttachmentNodes.push({
+      pos: new THREE.Vector3(0, 0.55, 0),
+      radius: Math.max(1.0, H * 0.28 * leafScale),
+      stemRadius: 0.06,
+      dir: new THREE.Vector3(0, 1, 0),
+      isPrimaryApex: true,
+    });
+  } else {
   // ═══════════════════════════════════════════════════════════════════════════
   // LAYER 1: PRIMARY STEM / CROWN STRUCTURE ("stemStructure")
   // (Root collar runs right after Layer 1 so roots weld directly into the trunk curve & lean!)
   // ═══════════════════════════════════════════════════════════════════════════
+  const hasCustomStemParams =
+    iso === 'stem' ||
+    el.radialSides !== undefined ||
+    (el.crossSectionProfile !== undefined && el.crossSectionProfile !== 'straight') ||
+    el.fluteCount !== undefined ||
+    el.radialDepth !== undefined ||
+    (el.twistAngle !== undefined && Math.abs(el.twistAngle) > 0.005) ||
+    (el.taperRatio !== undefined && Math.abs(el.taperRatio - 0.75) > 0.02) ||
+    (el.buttressCount !== undefined && el.buttressCount >= 3) ||
+    (el.internodeRingCount !== undefined && el.internodeRingCount >= 2) ||
+    (el.basalLean !== undefined && Math.abs(el.basalLean) > 0.005) ||
+    (el.organicAxisNoise !== undefined && el.organicAxisNoise > 0.005) ||
+    (el.internodeZigzag !== undefined && el.internodeZigzag > 0.005);
+  let appliedStemOverrides: ActiveStemTubeOverrides | null = null;
+  if (hasCustomStemParams) {
+    appliedStemOverrides = {
+      radialSides: el.radialSides,
+      profile: el.crossSectionProfile,
+      fluteCount: el.fluteCount,
+      radialDepth: el.radialDepth,
+      twistTurns: el.twistAngle,
+      taperRatio: el.taperRatio,
+      capTop: iso === 'stem',
+      crossSectionPoints: el.crossSectionPoints,
+      trunkRadiusProfile: (el as any).trunkRadiusProfile,
+      buttressHeight: el.buttressHeight,
+      buttressCount: el.buttressCount,
+      buttressProjection: el.buttressProjection,
+      internodeRingCount: el.internodeRingCount,
+      internodeRingRelief: el.internodeRingRelief,
+      internodeZigzag: el.internodeZigzag,
+      basalLean: el.basalLean,
+      organicAxisNoise: el.organicAxisNoise,
+      maxTubularSegs: (el.stemCount ?? 1) > 4 ? 96 : undefined,
+      totalHeight: H,
+      baseRadius: R,
+    };
+    setActiveStemTubeOverrides(appliedStemOverrides);
+  }
+  try {
   if (el.stemStructure === 'herbaceous_curved_stalk') {
     // ─────────────────────────────────────────────────────────────────────────
     // HERBACEOUS FLUTED CURVED FLOWER STALK ("Tallo Herbáceo Curvo con Hojas Basales")
@@ -891,17 +1249,19 @@ export function generateComposedBotanicalGeometry(
     const totalStalks = primaryStalkCount + babyStalkCount;
     const golden = 2.39996323;
 
-    const basalMound = buildSculptedCloudCushionCore(
-      R * 2.2,
-      R * 0.75,
-      R * 2.2,
-      colTrunkDark,
-      colTrunk,
-      colLeafDark,
-      densityMult,
-      rand
-    );
-    bodyGeometries.push(basalMound);
+    if (iso !== 'stem') {
+      const basalMound = buildSculptedCloudCushionCore(
+        R * 2.2,
+        R * 0.75,
+        R * 2.2,
+        colTrunkDark,
+        colTrunk,
+        colLeafDark,
+        densityMult,
+        rand
+      );
+      bodyGeometries.push(basalMound);
+    }
 
     for (let s = 0; s < totalStalks; s++) {
       const isBaby = s >= primaryStalkCount;
@@ -923,7 +1283,7 @@ export function generateComposedBotanicalGeometry(
         ? baseDist + H * (0.06 + rand() * 0.06)
         : s === 0
         ? H * 0.05
-        : baseDist + H * (0.14 + rank * 0.22);
+        : baseDist + H * ((isSoftLeafCanopy ? 0.14 : 0.20) + rank * (isSoftLeafCanopy ? 0.22 : 0.28));
 
       const stalkRStart = isBaby
         ? R * (0.18 + (1 - rank) * 0.08)
@@ -1271,12 +1631,21 @@ export function generateComposedBotanicalGeometry(
       for (let i = 0; i <= trunkSteps; i++) {
         const t = i / trunkSteps;
         const baseLock = Math.pow(t, 0.78);
-        const sx =
+        let sx =
           baseLock *
           (Math.sin(t * Math.PI * 1.35) * H * 0.24 * (0.65 + gnarl * 0.65) -
             Math.pow(t, 2.0) * H * 0.08);
         const sy = t * H * topHeightFrac;
-        const sz = baseLock * Math.sin(t * Math.PI * 1.15) * H * 0.09 * gnarl;
+        let sz = baseLock * Math.sin(t * Math.PI * 1.15) * H * 0.09 * gnarl;
+
+        if (Array.isArray(el.trunkCurvePoints) && el.trunkCurvePoints.length > 0) {
+          const pIdx = Math.min(el.trunkCurvePoints.length - 1, Math.floor(t * (el.trunkCurvePoints.length - 1)));
+          sx += el.trunkCurvePoints[pIdx] * H * 0.25;
+        }
+        if (typeof el.trunkLeanAngle === 'number') {
+          sx += Math.sin(el.trunkLeanAngle) * sy;
+        }
+
         trunkPts.push(new THREE.Vector3(sx, Math.max(-0.04, sy), sz));
       }
 
@@ -1464,7 +1833,11 @@ export function generateComposedBotanicalGeometry(
 
     // Upper spreading boughs emerging from the fused root collar
     const boughCount = Math.max(4, Math.min(8, el.padLayers || 6));
-    const spreadMult = THREE.MathUtils.clamp(el.branchSpread ?? 1.05, 0.5, 1.5);
+    const spreadMult = THREE.MathUtils.clamp(
+      el.branchSpread ?? 1.05,
+      isSoftLeafCanopy ? 0.5 : 0.85,
+      1.5
+    );
     for (let b = 0; b < boughCount; b++) {
       const yaw = (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.2;
       const bLen = H * (0.34 + (b % 2) * 0.1) * spreadMult;
@@ -1477,7 +1850,7 @@ export function generateComposedBotanicalGeometry(
         ),
         new THREE.Vector3(
           Math.cos(yaw + 0.16) * bLen,
-          cageH + H * (0.28 + (b % 2) * 0.07),
+          cageH + H * (isSoftLeafCanopy ? 0.28 + (b % 2) * 0.07 : 0.25 + (b % 3) * 0.08),
           Math.sin(yaw + 0.16) * bLen
         ),
       ];
@@ -1570,8 +1943,16 @@ export function generateComposedBotanicalGeometry(
     ]);
     mainStemCurves.push({ curve: spineCurve, rStart: bottleR * 1.75, rEnd: bottleR * 0.85 });
 
-    const armCount = isSteppedChaliceTrunk ? 3 : Math.max(5, Math.min(9, el.padLayers || 6));
-    const spreadMult = THREE.MathUtils.clamp(el.branchSpread ?? 0.95, 0.5, 1.4);
+    const armCount = isSteppedChaliceTrunk
+      ? 3
+      : isSoftLeafCanopy
+      ? Math.max(5, Math.min(9, el.padLayers || 6))
+      : Math.max(4, Math.min(6, el.padLayers || 5));
+    const spreadMult = THREE.MathUtils.clamp(
+      el.branchSpread ?? 0.95,
+      isSoftLeafCanopy ? 0.5 : 0.88,
+      1.45
+    );
     const armTipCol = isSteppedChaliceTrunk
       ? '#' + new THREE.Color(bottleColTop).lerp(new THREE.Color('#ebe5d9'), 0.62).getHexString()
       : bottleColTop;
@@ -1582,17 +1963,17 @@ export function generateComposedBotanicalGeometry(
           : a === 1
           ? 2.65
           : -1.15
-        : (a / armCount) * Math.PI * 2 + (rand() - 0.5) * 0.25;
+        : (a / armCount) * Math.PI * 2 + (rand() - 0.5) * (isSoftLeafCanopy ? 0.25 : 0.14);
       const startY = isSteppedChaliceTrunk
         ? bottleH * (a === 0 ? 0.94 : a === 1 ? 0.62 : 0.42)
         : bottleH * 0.94;
       const armLen = isSteppedChaliceTrunk
         ? H * (a === 0 ? 0.05 : a === 1 ? 0.14 : 0.15) * spreadMult
-        : H * (0.26 + (a % 2) * 0.08) * spreadMult;
+        : H * ((isSoftLeafCanopy ? 0.26 : 0.32) + (a % 2) * 0.10) * spreadMult;
       const startR = isSteppedChaliceTrunk ? bottleR * (a === 0 ? 0.45 : 0.85) : bottleR * 0.65;
       const endY = isSteppedChaliceTrunk
         ? startY + H * (a === 0 ? 0.14 : a === 1 ? 0.11 : 0.09)
-        : bottleH + H * 0.26;
+        : bottleH + H * (isSoftLeafCanopy ? 0.26 : 0.22 + (a % 2) * 0.11);
       const aPts = [
         new THREE.Vector3(Math.cos(yaw) * startR * 0.35, startY, Math.sin(yaw) * startR * 0.35),
         new THREE.Vector3(
@@ -2839,135 +3220,440 @@ export function generateComposedBotanicalGeometry(
         }
       }
     }
-  } else {
-    const isWeeping = el.stemStructure === 'weeping_willow' || (el.branchDroop ?? 0) > 0.25;
-    const droop = THREE.MathUtils.clamp(el.branchDroop ?? (isWeeping ? 0.48 : -0.12), -0.5, 0.85);
-    const spreadMult = THREE.MathUtils.clamp(el.branchSpread ?? 0.85, 0.4, 1.4);
-
-    const forkH = H * (isFloralBudCanopy ? 0.65 : 0.46);
+  } else if (el.stemStructure === 'bennettitalean_branched_pillar') {
+    // ───────────────────────────────────────────────────────────────────────
+    // 26. PILAR ESCAMOSO CON BROTES LATERALES CORTOS (Williamsonia gigas)
+    // ───────────────────────────────────────────────────────────────────────
+    const pillarH = H * 0.72;
+    const tR0 = R * 1.18;
+    const tR1 = R * 0.92;
     const trunkPts = [
       new THREE.Vector3(0, -0.04, 0),
-      new THREE.Vector3(Math.sin(0.6) * H * 0.06 * gnarl, forkH * 0.48, Math.cos(0.6) * H * 0.04 * gnarl),
-      new THREE.Vector3(Math.sin(1.2) * H * 0.08 * gnarl, forkH, 0),
+      new THREE.Vector3(Math.sin(0.8) * R * 0.12 * gnarl, pillarH * 0.45, 0),
+      new THREE.Vector3(Math.sin(1.5) * R * 0.08 * gnarl, pillarH, 0),
     ];
-    const trunkRStart = R * 1.35;
-    const trunkREnd = R * 0.68;
+    const tCurve = new THREE.CatmullRomCurve3(trunkPts);
     bodyGeometries.push(
       buildSmoothCurveTube(
         trunkPts,
-        trunkRStart,
-        trunkREnd,
-        Math.max(12, Math.round(18 * densityMult)),
+        tR0,
+        tR1,
+        Math.max(16, Math.round(24 * densityMult)),
         radialSegs + 2,
         colTrunkDark,
         colTrunk,
         rand,
-        8,
-        0.16,
+        6,
+        0.08,
         false
       )
     );
-    const trunkCurve = new THREE.CatmullRomCurve3(trunkPts);
-    mainStemCurves.push({ curve: trunkCurve, rStart: trunkRStart, rEnd: trunkREnd });
-    const forkOrigin = trunkCurve.getPointAt(1.0);
+    mainStemCurves.push({ curve: tCurve, rStart: tR0, rEnd: tR1 });
 
-    const boughCount = isFloralBudCanopy
-      ? Math.min(3, Math.max(1, el.spiralArms || 1))
-      : Math.max(4, Math.min(8, Math.round(el.padLayers || el.spiralArms || 5)));
+    const apexPt = tCurve.getPointAt(1.0);
+    const apexCap = new THREE.SphereGeometry(tR1 * 0.96, radialSegs, 8);
+    apexCap.scale(1.0, 0.85, 1.0);
+    apexCap.translate(apexPt.x, apexPt.y, apexPt.z);
+    const acStd = ensureStandardAttributes(apexCap);
+    colorizeGeometryGradient(acStd, colTrunkDark, colTrunk, rand, 0.03);
+    bodyGeometries.push(acStd);
 
-    for (let b = 0; b < boughCount; b++) {
-      const bYaw = (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.25;
-      const bSpread = H * (0.28 + (b % 2) * 0.12) * spreadMult;
-      const bTopY = forkH + H * (isWeeping ? 0.34 : 0.44) * (0.88 + rand() * 0.18);
-      const bTipY = isWeeping ? bTopY - H * 0.18 * droop : bTopY;
+    const rings = Math.max(12, Math.round(18 * Math.min(1.25, densityMult)));
+    const frames = computeTwistFreeFrames(tCurve, rings);
+    for (let i = 1; i < rings; i++) {
+      const t = i / rings;
+      const pt = tCurve.getPointAt(t);
+      const T = frames.tangents[i];
+      const N = frames.normals[i];
+      const B = frames.binormals[i];
+      const rHere = THREE.MathUtils.lerp(tR0, tR1, t);
+      for (let s = 0; s < 7; s++) {
+        const ang = (s / 7) * Math.PI * 2 + (i % 2) * 0.45;
+        const out = new THREE.Vector3(
+          Math.cos(ang) * N.x + Math.sin(ang) * B.x,
+          Math.cos(ang) * N.y + Math.sin(ang) * B.y,
+          Math.cos(ang) * N.z + Math.sin(ang) * B.z
+        ).normalize();
+        const dirS = out.clone().multiplyScalar(0.45).addScaledVector(T, 0.82).normalize();
+        const scaleLeaf = buildCustomContouredLeaf(
+          Math.max(0.08, rHere * 0.95),
+          0.78,
+          1,
+          0.12,
+          colTrunkDark,
+          colTrunk,
+          rand
+        );
+        const m = new THREE.Matrix4().makeRotationFromQuaternion(
+          new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirS)
+        );
+        m.setPosition(
+          pt.x + out.x * rHere * 0.86,
+          pt.y + out.y * rHere * 0.86,
+          pt.z + out.z * rHere * 0.86
+        );
+        scaleLeaf.applyMatrix4(m);
+        bodyGeometries.push(scaleLeaf);
+      }
+    }
 
-      const boughPts = [
-        forkOrigin.clone(),
-        new THREE.Vector3(
-          forkOrigin.x + Math.cos(bYaw) * bSpread * 0.52,
-          forkOrigin.y + (bTopY - forkOrigin.y) * 0.65,
-          forkOrigin.z + Math.sin(bYaw) * bSpread * 0.52
-        ),
-        new THREE.Vector3(
-          forkOrigin.x + Math.cos(bYaw + 0.15) * bSpread,
-          bTipY,
-          forkOrigin.z + Math.sin(bYaw + 0.15) * bSpread
-        ),
-      ];
-      const bRStart = trunkREnd * 0.68;
-      const bREnd = bRStart * (isFloralBudCanopy ? 0.42 : 0.28);
+    canopyAttachmentNodes.push({
+      pos: apexPt.clone().add(new THREE.Vector3(0, tR1 * 0.35, 0)),
+      radius: H * 0.28 * leafScale,
+      stemRadius: tR1,
+      dir: new THREE.Vector3(0, 1, 0),
+      isPrimaryApex: true,
+    });
+
+    const sideStubCount = Math.max(2, Math.min(3, (el.stemCount || 3) - 1));
+    const stubHeights = [0.56, 0.72, 0.64];
+    const stubYaws = [0.15, Math.PI + 0.25, Math.PI * 0.55];
+    for (let st = 0; st < sideStubCount; st++) {
+      const ht = stubHeights[st % stubHeights.length];
+      const yaw = stubYaws[st % stubYaws.length];
+      const origin = tCurve.getPointAt(ht);
+      const stubLen = H * (0.14 + (st % 2) * 0.04) * THREE.MathUtils.clamp(el.branchSpread ?? 0.9, 0.5, 1.3);
+      const outDir = new THREE.Vector3(Math.cos(yaw) * 0.76, 0.65, Math.sin(yaw) * 0.76).normalize();
+      const sStart = origin.clone().addScaledVector(outDir, -tR1 * 0.18);
+      const sMid = origin.clone().addScaledVector(outDir, stubLen * 0.55);
+      const sEnd = origin.clone().addScaledVector(outDir, stubLen);
+      const sR0 = tR1 * 0.68;
+      const sR1 = tR1 * 0.52;
+
+      bodyGeometries.push(
+        buildSmoothCurveTube([sStart, sMid, sEnd], sR0, sR1, 8, radialSegs, colTrunkDark, colTrunk, rand, 6, 0.1, false)
+      );
+      const sCurve = new THREE.CatmullRomCurve3([sStart, sMid, sEnd]);
+      mainStemCurves.push({ curve: sCurve, rStart: sR0, rEnd: sR1 });
+
+      const stubCap = new THREE.SphereGeometry(sR1 * 0.96, 8, 6);
+      stubCap.translate(sEnd.x, sEnd.y, sEnd.z);
+      const scStd = ensureStandardAttributes(stubCap);
+      colorizeGeometryGradient(scStd, colTrunkDark, colTrunk, rand, 0.03);
+      bodyGeometries.push(scStd);
+
+      canopyAttachmentNodes.push({
+        pos: sEnd.clone().add(new THREE.Vector3(0, sR1 * 0.25, 0)),
+        radius: H * 0.19 * leafScale,
+        stemRadius: sR1,
+        dir: outDir.clone().lerp(new THREE.Vector3(0, 1, 0), 0.55).normalize(),
+      });
+    }
+  } else if (el.stemStructure === 'cycadeoidea_armored_barrel') {
+    // ───────────────────────────────────────────────────────────────────────
+    // 27. BARRIL ACORAZADO CON CONOS INCRUSTADOS (Cycadeoidea dacotica)
+    // ───────────────────────────────────────────────────────────────────────
+    const barrelH = H * 0.66;
+    const barrelR = Math.max(R * 1.15, barrelH * 0.36);
+    const profilePts: THREE.Vector2[] = [];
+    const steps = 20;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const bulge = Math.sin(Math.pow(t, 0.85) * Math.PI);
+      const rad = barrelR * (0.48 + 0.56 * bulge) * (i === steps ? 0.55 : 1.0);
+      profilePts.push(new THREE.Vector2(Math.max(0.05, rad), -0.04 + t * barrelH));
+    }
+    const barrelGeo = new THREE.LatheGeometry(profilePts, Math.max(16, Math.round(24 * densityMult)));
+    colorizeGeometryByHeight(barrelGeo, colTrunkDark, colTrunk, -0.04, barrelH);
+    bodyGeometries.push(ensureStandardAttributes(barrelGeo));
+
+    const spineCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.04, 0),
+      new THREE.Vector3(0, barrelH * 0.5, 0),
+      new THREE.Vector3(0, barrelH, 0),
+    ]);
+    mainStemCurves.push({ curve: spineCurve, rStart: barrelR, rEnd: barrelR * 0.55 });
+
+    const coneCount = Math.max(6, Math.min(14, (el.lobeCount || 7) + 2));
+    const goldenAng = 2.39996323;
+    for (let c = 0; c < coneCount; c++) {
+      const u = 0.25 + (c / Math.max(1, coneCount - 1)) * 0.58;
+      const ang = c * goldenAng;
+      const rAtU = barrelR * (0.48 + 0.56 * Math.sin(Math.pow(u, 0.85) * Math.PI));
+      const conePos = new THREE.Vector3(Math.cos(ang) * rAtU * 0.94, u * barrelH, Math.sin(ang) * rAtU * 0.94);
+      const coneGeo = new THREE.IcosahedronGeometry(barrelR * 0.14, 1);
+      coneGeo.scale(1.1, 0.85, 1.1);
+      coneGeo.translate(conePos.x, conePos.y, conePos.z);
+      const cStd = ensureStandardAttributes(coneGeo);
+      colorizeGeometryGradient(cStd, colFlower, colAccent, rand, 0.04);
+      detailGeometries.push(cStd);
+    }
+
+    canopyAttachmentNodes.push({
+      pos: new THREE.Vector3(0, barrelH * 0.96, 0),
+      radius: H * 0.34 * leafScale,
+      stemRadius: barrelR * 0.5,
+      dir: new THREE.Vector3(0, 1, 0),
+      isPrimaryApex: true,
+    });
+  } else {
+    const isWeeping = el.stemStructure === 'weeping_willow' || (el.branchDroop ?? 0) > 0.25;
+    const droop = THREE.MathUtils.clamp(el.branchDroop ?? (isWeeping ? 0.48 : -0.12), -0.5, 0.85);
+    const spreadMult = THREE.MathUtils.clamp(el.branchSpread ?? 0.85, 0.4, 1.4);
+    const stemTotal = Math.max(1, Math.min(12, Math.round(el.stemCount ?? 1)));
+    const stemBraidTurns = THREE.MathUtils.clamp(el.stemBraidTurns ?? 0, 0, 3.5);
+    const stemBraidFusion = THREE.MathUtils.clamp(el.stemBraidFusion ?? 0, 0, 1);
+    const multiSpread = THREE.MathUtils.clamp(p.multiTrunkSpread ?? 0.45, 0.1, 1.0);
+    const userForkRatio =
+      el.forkHeight !== undefined ? THREE.MathUtils.clamp(el.forkHeight, 0.16, 0.88) : undefined;
+
+    for (let sIdx = 0; sIdx < stemTotal; sIdx++) {
+      const scale = sIdx === 0 ? 1.0 : THREE.MathUtils.lerp(0.88, 0.66, sIdx / stemTotal);
+      const forkH =
+        (userForkRatio ?? (iso === 'stem' ? 0.64 : isFloralBudCanopy ? 0.65 : 0.46)) * H * scale;
+      const leanAz = (sIdx / Math.max(1, stemTotal)) * Math.PI * 2 + 0.4;
+      const trunkPts: THREE.Vector3[] = [];
+
+      if (stemTotal > 1 && (stemBraidTurns > 0.01 || stemBraidFusion > 0.01)) {
+        const stepsK = Math.max(14, Math.round(12 + stemBraidTurns * 10));
+        const baseOrbit = R * (0.38 + multiSpread * 0.45) * (1 - stemBraidFusion * 0.42);
+        for (let k = 0; k <= stepsK; k++) {
+          const kt = k / stepsK;
+          const pinch = 1.0 - Math.sin(kt * Math.PI) * stemBraidFusion * 0.62;
+          const az = (sIdx / stemTotal) * Math.PI * 2 + kt * stemBraidTurns * Math.PI * 2.0;
+          const orbR =
+            baseOrbit * pinch +
+            Math.pow(kt, 1.6) * H * 0.05 * (1 - stemBraidFusion * 0.7) * multiSpread;
+          trunkPts.push(
+            new THREE.Vector3(
+              Math.cos(az) * orbR,
+              -0.04 + kt * (forkH + 0.04),
+              Math.sin(az) * orbR
+            )
+          );
+        }
+      } else {
+        const offsetR = sIdx === 0 ? 0 : R * (0.28 + multiSpread * 0.24);
+        const baseX = Math.cos(leanAz) * offsetR;
+        const baseZ = Math.sin(leanAz) * offsetR;
+        const leanDist =
+          H * (0.08 + 0.14 * gnarl) * (0.55 + multiSpread) * (sIdx === 0 ? 0.45 : 1.0);
+
+        for (let k = 0; k <= 4; k++) {
+          const kt = k / 4;
+          const sCurve = Math.sin(kt * Math.PI * 1.15) * leanDist;
+          const radialGrow = Math.pow(kt, 0.85) * leanDist * (sIdx === 0 ? 0.35 : 0.85);
+          let tx = baseX + Math.cos(leanAz) * radialGrow + Math.cos(leanAz + Math.PI * 0.5) * sCurve * 0.45;
+          let tz = baseZ + Math.sin(leanAz) * radialGrow + Math.sin(leanAz + Math.PI * 0.5) * sCurve * 0.45;
+
+          if (sIdx === 0) {
+            if (Array.isArray(el.trunkCurvePoints) && el.trunkCurvePoints.length > 0) {
+              const pIdx = Math.min(el.trunkCurvePoints.length - 1, Math.floor(kt * (el.trunkCurvePoints.length - 1)));
+              tx += el.trunkCurvePoints[pIdx] * H * 0.28;
+            }
+            if (typeof el.trunkLeanAngle === 'number') {
+              tx += Math.sin(el.trunkLeanAngle) * (kt * forkH);
+            }
+          }
+
+          trunkPts.push(new THREE.Vector3(tx, -0.04 + kt * (forkH + 0.04), tz));
+        }
+      }
+
+      const trunkRStart = R * (iso === 'stem' ? 1.28 : 1.35) * scale;
+      const trunkREnd = R * (iso === 'stem' ? 0.42 : 0.68) * scale;
       bodyGeometries.push(
         buildSmoothCurveTube(
-          boughPts,
-          bRStart,
-          bREnd,
-          Math.max(10, Math.round(14 * densityMult)),
-          radialSegs,
+          trunkPts,
+          trunkRStart,
+          trunkREnd,
+          Math.max(16, Math.round(22 * densityMult)),
+          radialSegs + 2,
           colTrunkDark,
           colTrunk,
           rand,
-          6,
-          0.12,
+          8,
+          0.16,
           false
         )
       );
-      const bCurve = new THREE.CatmullRomCurve3(boughPts);
-      mainStemCurves.push({ curve: bCurve, rStart: bRStart, rEnd: bREnd });
+      const trunkCurve = new THREE.CatmullRomCurve3(trunkPts);
+      mainStemCurves.push({ curve: trunkCurve, rStart: trunkRStart, rEnd: trunkREnd });
+      const forkOrigin = trunkCurve.getPointAt(1.0);
+      const trunkTan = trunkCurve.getTangentAt(1.0).normalize();
+      const isBraidedMulti = stemTotal > 1 && (stemBraidTurns > 0.01 || stemBraidFusion > 0.01);
+      const topOutwardAz = isBraidedMulti
+        ? (sIdx / stemTotal) * Math.PI * 2 +
+          stemBraidTurns * Math.PI * 2.0 +
+          Math.min(0.42, stemBraidTurns * 0.3)
+        : leanAz;
 
-      canopyAttachmentNodes.push({
-        pos: bCurve.getPointAt(1.0),
-        radius: H * (isFloralBudCanopy ? 0.34 : 0.26) * leafScale,
-        stemRadius: bREnd,
-        dir: bCurve.getTangentAt(1.0).normalize(),
-        isPrimaryApex: b === 0,
-      });
-
-      if (!isFloralBudCanopy) {
+      if (iso === 'stem') {
+        const stubLen = H * 0.22 * scale;
         for (const side of [-1, 1]) {
-          const subOrigin = bCurve.getPointAt(0.58);
-          const subYaw = bYaw + side * (0.58 + rand() * 0.22);
-          const subLen = bSpread * 0.55;
-          const subTipY = subOrigin.y + (isWeeping ? -subLen * 0.45 : subLen * 0.38);
-          const subPts = [
-            subOrigin.clone(),
+          const stubYaw = topOutwardAz + side * 0.62 + (rand() - 0.5) * 0.2;
+          const stubAnchor = forkOrigin.clone().addScaledVector(trunkTan, -trunkREnd * 0.65);
+          const stubCollar = forkOrigin.clone().addScaledVector(trunkTan, trunkREnd * 0.15);
+          const stubPts = [
+            stubAnchor,
+            stubCollar,
             new THREE.Vector3(
-              subOrigin.x + Math.cos(subYaw) * subLen * 0.55,
-              subOrigin.y + subLen * 0.18,
-              subOrigin.z + Math.sin(subYaw) * subLen * 0.55
+              forkOrigin.x + Math.cos(stubYaw) * stubLen * 0.52,
+              forkOrigin.y + stubLen * 0.54,
+              forkOrigin.z + Math.sin(stubYaw) * stubLen * 0.52
             ),
             new THREE.Vector3(
-              subOrigin.x + Math.cos(subYaw) * subLen,
-              subTipY,
-              subOrigin.z + Math.sin(subYaw) * subLen
+              forkOrigin.x + Math.cos(stubYaw) * stubLen,
+              forkOrigin.y + stubLen * 0.9,
+              forkOrigin.z + Math.sin(stubYaw) * stubLen
             ),
           ];
-          const sRStart = bRStart * 0.52;
-          const sREnd = sRStart * 0.32;
+          const stubR0 = trunkREnd * 0.72;
+          const stubR1 = trunkREnd * 0.34;
           bodyGeometries.push(
             buildSmoothCurveTube(
-              subPts,
-              sRStart,
-              sREnd,
-              6,
-              Math.max(5, radialSegs - 2),
+              stubPts,
+              stubR0,
+              stubR1,
+              10,
+              Math.max(6, radialSegs),
               colTrunkDark,
               colTrunk,
               rand,
-              4,
-              0.08,
+              6,
+              0.12,
               false
             )
           );
-          const sCurve = new THREE.CatmullRomCurve3(subPts);
-          mainStemCurves.push({ curve: sCurve, rStart: sRStart, rEnd: sREnd });
-          canopyAttachmentNodes.push({
-            pos: sCurve.getPointAt(1.0),
-            radius: H * 0.21 * leafScale,
-            stemRadius: sREnd,
-            dir: sCurve.getTangentAt(1.0).normalize(),
-          });
+        }
+        continue;
+      }
+
+      const boughCount =
+        sIdx > 0
+          ? Math.max(2, Math.round((el.primaryBranchCount ?? 4) * 0.6))
+          : isFloralBudCanopy
+          ? Math.min(3, Math.max(1, el.spiralArms || 1))
+          : el.primaryBranchCount !== undefined
+          ? Math.max(2, Math.min(12, Math.round(el.primaryBranchCount)))
+          : Math.max(4, Math.min(8, Math.round(el.padLayers || el.spiralArms || 5)));
+      const branchChaos = THREE.MathUtils.clamp(el.branchChaos ?? 0, 0, 1);
+
+      for (let b = 0; b < boughCount; b++) {
+        const bYaw =
+          boughCount <= 3 && isBraidedMulti
+            ? topOutwardAz + (b - (boughCount - 1) / 2) * 0.75 + (rand() - 0.5) * branchChaos * 0.4
+            : (b / boughCount) * Math.PI * 2 +
+              sIdx * 0.7 +
+              (rand() - 0.5) * (0.25 + branchChaos * 0.8);
+        const bSpread =
+          H *
+          (0.28 + (b % 2) * 0.12) *
+          spreadMult *
+          scale *
+          (branchChaos > 0 ? 1 + (rand() - 0.5) * branchChaos * 0.45 : 1);
+        const bTopY = forkH + H * (isWeeping ? 0.34 : 0.44) * scale * (0.88 + rand() * 0.18);
+        const bTipY = bTopY - H * 0.22 * Math.max(0, droop);
+
+        const boughPts = [
+          forkOrigin.clone().addScaledVector(trunkTan, -trunkREnd * 0.55),
+          forkOrigin.clone(),
+          new THREE.Vector3(
+            forkOrigin.x + Math.cos(bYaw) * bSpread * 0.52,
+            forkOrigin.y + (bTopY - forkOrigin.y) * 0.65,
+            forkOrigin.z + Math.sin(bYaw) * bSpread * 0.52
+          ),
+          new THREE.Vector3(
+            forkOrigin.x + Math.cos(bYaw + 0.15) * bSpread,
+            bTipY,
+            forkOrigin.z + Math.sin(bYaw + 0.15) * bSpread
+          ),
+        ];
+        const bRStart = trunkREnd * 0.68;
+        const bREnd = bRStart * (isFloralBudCanopy ? 0.42 : 0.28);
+        bodyGeometries.push(
+          buildSmoothCurveTube(
+            boughPts,
+            bRStart,
+            bREnd,
+            Math.max(10, Math.round(14 * densityMult)),
+            radialSegs,
+            colTrunkDark,
+            colTrunk,
+            rand,
+            6,
+            0.12,
+            false
+          )
+        );
+        const bCurve = new THREE.CatmullRomCurve3(boughPts);
+        mainStemCurves.push({ curve: bCurve, rStart: bRStart, rEnd: bREnd });
+
+        canopyAttachmentNodes.push({
+          pos: bCurve.getPointAt(1.0),
+          radius: H * (isFloralBudCanopy ? 0.34 : 0.26) * leafScale * scale,
+          stemRadius: bREnd,
+          dir: bCurve.getTangentAt(1.0).normalize(),
+          isPrimaryApex: sIdx === 0 && b === 0,
+        });
+
+        if (!isFloralBudCanopy) {
+          for (const side of [-1, 1]) {
+            const subOrigin = bCurve.getPointAt(0.58);
+            const subYaw = bYaw + side * (0.58 + rand() * 0.22);
+            const subLen = bSpread * 0.55;
+            const subTipY = subOrigin.y + (isWeeping ? -subLen * 0.45 : subLen * 0.38);
+            const subPts = [
+              subOrigin.clone(),
+              new THREE.Vector3(
+                subOrigin.x + Math.cos(subYaw) * subLen * 0.55,
+                subOrigin.y + subLen * 0.18,
+                subOrigin.z + Math.sin(subYaw) * subLen * 0.55
+              ),
+              new THREE.Vector3(
+                subOrigin.x + Math.cos(subYaw) * subLen,
+                subTipY,
+                subOrigin.z + Math.sin(subYaw) * subLen
+              ),
+            ];
+            const sRStart = bRStart * 0.52;
+            const sREnd = sRStart * 0.32;
+            bodyGeometries.push(
+              buildSmoothCurveTube(
+                subPts,
+                sRStart,
+                sREnd,
+                6,
+                Math.max(5, radialSegs - 2),
+                colTrunkDark,
+                colTrunk,
+                rand,
+                4,
+                0.08,
+                false
+              )
+            );
+            const sCurve = new THREE.CatmullRomCurve3(subPts);
+            mainStemCurves.push({ curve: sCurve, rStart: sRStart, rEnd: sREnd });
+            canopyAttachmentNodes.push({
+              pos: sCurve.getPointAt(1.0),
+              radius: H * 0.21 * leafScale * scale,
+              stemRadius: sREnd,
+              dir: sCurve.getTangentAt(1.0).normalize(),
+            });
+          }
         }
       }
+    }
+  }
+  } finally {
+    setActiveStemTubeOverrides(null);
+  }
+  applyParametricTrunkDeform(bodyGeometries, el, H);
+
+  if (
+    appliedStemOverrides &&
+    (Math.abs(appliedStemOverrides.basalLean ?? 0) > 0.005 ||
+      (appliedStemOverrides.internodeZigzag ?? 0) > 0.005 ||
+      (appliedStemOverrides.organicAxisNoise ?? 0) > 0.005)
+  ) {
+    for (const entry of mainStemCurves) {
+      entry.curve = buildDeformedStemCurve(entry.curve.points, appliedStemOverrides);
+    }
+    for (const node of canopyAttachmentNodes) {
+      const off = evalWorldSpineOffset(node.pos.x, node.pos.y, node.pos.z, appliedStemOverrides);
+      node.pos.x += off.dx;
+      node.pos.z += off.dz;
     }
   }
 
@@ -3145,6 +3831,15 @@ export function generateComposedBotanicalGeometry(
     });
   }
 
+  if (iso === 'stem') {
+    return {
+      bodyGeometries,
+      detailGeometries: [],
+      skeletonCurves: mainStemCurves,
+      canopyNodes: [],
+    };
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // LAYER 1B: AI-SYNTHESIZED BASAL FOLIAGE ("synthesizedBasalFoliage")
   // (e.g., Long arching green grass/allium blades around the base of a flower stalk)
@@ -3198,15 +3893,123 @@ export function generateComposedBotanicalGeometry(
       densityMult,
       el.thornDensity ?? 0,
       el.thornLength ?? 1.0,
-      rand
+      rand,
+      el.thornCurvature ?? 0.3
     );
   }
+  } // end if (iso !== 'canopy')
 
   // ═══════════════════════════════════════════════════════════════════════════
   // LAYER 3: CANOPY / FOLIAGE / SYNTHESIZED UMBEL / FLORET / BELL / BUD / CAP / MOSS MANTLE
   // ═══════════════════════════════════════════════════════════════════════════
   const golden = 2.39996323;
   const padSubBranchCurves: { curve: THREE.CatmullRomCurve3; rStart: number; rEnd: number }[] = [];
+
+  // Anti-interpenetration solver for rigid/sculptural canopy heads (Proteas, Dragon Orbs, Plasma Globes,
+  // Mushrooms, Bubble Umbels, Corollas, Rosettes, etc.): prunes near-duplicate stubs, fans heads outward,
+  // and caps pairwise radii so sculpted elements never smash through each other or into neighbor trunks.
+  if (!isSoftLeafCanopy && canopyAttachmentNodes.length > 1) {
+    let cx = 0;
+    let cz = 0;
+    for (const n of canopyAttachmentNodes) {
+      cx += n.pos.x;
+      cz += n.pos.z;
+    }
+    cx /= canopyAttachmentNodes.length;
+    cz /= canopyAttachmentNodes.length;
+
+    const minNodeSpacing = Math.max(0.24, H * 0.11);
+    const order = canopyAttachmentNodes
+      .map((_, idx) => idx)
+      .sort((a, b) => {
+        const na = canopyAttachmentNodes[a];
+        const nb = canopyAttachmentNodes[b];
+        if (Boolean(na.isPrimaryApex) !== Boolean(nb.isPrimaryApex)) {
+          return na.isPrimaryApex ? -1 : 1;
+        }
+        const sa = na.pos.y * 0.65 + Math.hypot(na.pos.x - cx, na.pos.z - cz) * 0.85;
+        const sb = nb.pos.y * 0.65 + Math.hypot(nb.pos.x - cx, nb.pos.z - cz) * 0.85;
+        return sb - sa;
+      });
+
+    const keptNodes: typeof canopyAttachmentNodes = [];
+    for (const idx of order) {
+      const cand = canopyAttachmentNodes[idx];
+      let tooClose = false;
+      for (const k of keptNodes) {
+        if (cand.pos.distanceTo(k.pos) < minNodeSpacing) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (!tooClose || keptNodes.length === 0) {
+        keptNodes.push(cand);
+      }
+    }
+    canopyAttachmentNodes.splice(0, canopyAttachmentNodes.length, ...keptNodes);
+
+    if (canopyAttachmentNodes.length > 1) {
+      const isWideBractOrCap =
+        el.canopyElement === 'king_protea_crown' ||
+        el.canopyElement === 'lacy_veil_spiked_mushroom' ||
+        el.canopyElement === 'custom_fungi_cap' ||
+        el.canopyElement === 'curled_horn_rosette' ||
+        el.canopyElement === 'caladium_heart_leaf_cluster' ||
+        el.canopyElement === 'pinnate_fern_palm_fronds' ||
+        el.canopyElement === 'prehistoric_strap_cycad_crown' ||
+        el.canopyElement === 'fenestrated_monstera_leaves' ||
+        el.canopyElement === 'custom_spline_leaf_crown';
+      const isCompactCorolla =
+        el.canopyElement === 'spotted_orchid_labellum_corolla' ||
+        el.canopyElement === 'custom_flower_corolla';
+      const headExtentMult = isWideBractOrCap ? 1.42 : isCompactCorolla ? 0.92 : 1.28;
+
+      for (let i = 0; i < canopyAttachmentNodes.length; i++) {
+        const ni = canopyAttachmentNodes[i];
+        const repulse = new THREE.Vector3(ni.pos.x - cx, H * 0.35, ni.pos.z - cz);
+        if (repulse.lengthSq() > 1e-4) repulse.normalize();
+        else repulse.set(0, 1, 0);
+
+        let maxR = ni.radius;
+        for (let j = 0; j < canopyAttachmentNodes.length; j++) {
+          if (i === j) continue;
+          const nj = canopyAttachmentNodes[j];
+          const d = ni.pos.distanceTo(nj.pos);
+          if (d < H * 0.65 && d > 1e-4) {
+            const away = ni.pos.clone().sub(nj.pos).divideScalar(d);
+            repulse.addScaledVector(away, (H * 0.45) / Math.max(0.15, d));
+          }
+          const share =
+            ni.isPrimaryApex && !nj.isPrimaryApex
+              ? 0.55
+              : !ni.isPrimaryApex && nj.isPrimaryApex
+              ? 0.45
+              : 0.50;
+          maxR = Math.min(maxR, (d * 0.92 * share) / headExtentMult);
+        }
+
+        for (const st of mainStemCurves) {
+          if (Math.max(st.rStart, st.rEnd) <= R * 0.45) continue;
+          if (st.curve.getPointAt(1.0).distanceTo(ni.pos) <= 0.25) continue;
+          for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+            const pt = st.curve.getPointAt(t);
+            const rSt = THREE.MathUtils.lerp(st.rStart, st.rEnd, t);
+            const dSt = ni.pos.distanceTo(pt);
+            if (dSt > rSt + 0.05) {
+              maxR = Math.min(maxR, ((dSt - rSt) * 0.90) / headExtentMult);
+            }
+          }
+        }
+
+        if (el.canopyElement !== 'hanging_bell_cluster') {
+          repulse.y = Math.max(0.28, repulse.y);
+          repulse.normalize();
+          ni.dir.lerp(repulse, 0.38).normalize();
+        }
+        ni.radius = Math.max(Math.max(0.11, ni.stemRadius * 1.45), maxR);
+      }
+    }
+  }
 
   if (isMossyDeadwoodTrunk) {
     // 3D Bryophyte Moss Mantle & Gametophyte Filaments hugging the dorsal ridges & crevices of the twisted trunk!
@@ -3241,7 +4044,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const umbelScale = Math.max(0.45, node.radius * (node.isPrimaryApex ? 1.15 : 0.8));
+      const umbelScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 1.02 : 0.9))
+          : Math.max(0.45, node.radius * (node.isPrimaryApex ? 1.15 : 0.8));
       const umbelParts = buildSculptedSphericalBubbleUmbel(
         el,
         umbelScale,
@@ -3254,7 +4060,7 @@ export function generateComposedBotanicalGeometry(
         rand
       );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.72).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.72).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3282,7 +4088,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const headScale = Math.max(0.42, node.radius * (node.isPrimaryApex ? 1.12 : 0.78));
+      const headScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 1.02 : 0.9))
+          : Math.max(0.42, node.radius * (node.isPrimaryApex ? 1.12 : 0.78));
       const headParts = buildSculptedRadiatingFloretHead(
         el,
         headScale,
@@ -3295,7 +4104,7 @@ export function generateComposedBotanicalGeometry(
         rand
       );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.65).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.65).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3323,7 +4132,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const bellScale = Math.max(0.4, node.radius * (node.isPrimaryApex ? 1.1 : 0.78));
+      const bellScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 1.02 : 0.9))
+          : Math.max(0.4, node.radius * (node.isPrimaryApex ? 1.1 : 0.78));
       const bellParts = buildSculptedHangingBellCluster(
         el,
         bellScale,
@@ -3359,7 +4171,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const crownScale = Math.max(0.4, node.radius * (node.isPrimaryApex ? 1.12 : 0.8));
+      const crownScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 1.02 : 0.9))
+          : Math.max(0.4, node.radius * (node.isPrimaryApex ? 1.12 : 0.8));
       const crownParts = buildSculptedCrystalPrismCrown(
         el,
         crownScale,
@@ -3372,7 +4187,7 @@ export function generateComposedBotanicalGeometry(
         rand
       );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.65).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.65).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3387,7 +4202,10 @@ export function generateComposedBotanicalGeometry(
     (allowsCustomSynthTopology && el.synthesizedHeadTopology === 'revolved_lathe_chalice')
   ) {
     canopyAttachmentNodes.forEach((node) => {
-      const latheScale = Math.max(0.42, node.radius * (node.isPrimaryApex ? 0.96 : 0.78));
+      const latheScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 0.96 : 0.85))
+          : Math.max(0.42, node.radius * (node.isPrimaryApex ? 0.96 : 0.78));
       const latheParts = buildSculptedProceduralLatheHead(
         el,
         latheScale,
@@ -3400,7 +4218,7 @@ export function generateComposedBotanicalGeometry(
         rand
       );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.65).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.65).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3428,7 +4246,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const splineScale = Math.max(0.42, node.radius * (node.isPrimaryApex ? 1.16 : 0.82));
+      const splineScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * (node.isPrimaryApex ? 1.02 : 0.9))
+          : Math.max(0.42, node.radius * (node.isPrimaryApex ? 1.16 : 0.82));
       const splineParts = buildSculptedSplineLeafCrown(
         el,
         splineScale,
@@ -3441,7 +4262,7 @@ export function generateComposedBotanicalGeometry(
         rand
       );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.58).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.58).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3466,7 +4287,10 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const capScale = Math.max(0.28, node.radius * 1.15);
+      const capScale =
+        canopyAttachmentNodes.length > 1
+          ? Math.max(0.12, node.radius * 1.0)
+          : Math.max(0.28, node.radius * 1.15);
       const capParts = buildSculptedUmbrellaFungiCap(
         el,
         capScale,
@@ -3481,7 +4305,7 @@ export function generateComposedBotanicalGeometry(
       );
 
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.72).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.38 : 0.72).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -3556,6 +4380,15 @@ export function generateComposedBotanicalGeometry(
     // builds bifurcating fine woody twigs fanning out from every branch tip and covers
     // every primary tip, forked secondary tip, and mid-twig node with zero naked twigs.
     const folType = p.foliageType || 'ai_custom_element';
+    const bonsaiLeafSize = THREE.MathUtils.clamp(p.leafScale ?? 1, 0.22, 1.2);
+    const bonsaiFoliageDensity = THREE.MathUtils.clamp(
+      ((p.leafDensity ?? 5) - 2) / 8,
+      0,
+      1
+    );
+    const bonsaiAnchorStride = Math.round(
+      THREE.MathUtils.lerp(3, 1, bonsaiFoliageDensity)
+    );
     const isNeedlesBonsai =
       folType === 'needles_fascicle' ||
       folType === 'needles_pectinate' ||
@@ -3805,10 +4638,15 @@ export function generateComposedBotanicalGeometry(
 
       const isCompoundShape =
         targetVineShape === 'jasmine_compound' || targetVineShape === 'fern_pinna';
-      const leavesPerTip = isCompoundShape
-        ? Math.max(4, Math.round(5 * Math.min(1.25, densityMult)))
-        : Math.max(6, Math.round(9 * Math.min(1.25, densityMult)));
-      const leavesPerMid = isCompoundShape ? 3 : 5;
+      const maxLeavesPerTip = isCompoundShape ? 5 : 9;
+      const maxLeavesPerMid = isCompoundShape ? 3 : 5;
+      const leavesPerTip = Math.max(
+        1,
+        Math.round(THREE.MathUtils.lerp(1, maxLeavesPerTip, bonsaiFoliageDensity))
+      );
+      const leavesPerMid = Math.round(
+        THREE.MathUtils.lerp(0, maxLeavesPerMid, bonsaiFoliageDensity)
+      );
       const sizeBaseScale = isNeedlesBonsai
         ? 0.56
         : targetVineShape === 'maple_palmate'
@@ -3817,7 +4655,15 @@ export function generateComposedBotanicalGeometry(
         ? 0.48
         : 0.46;
 
-      sprayAnchors.forEach((anchor, aIdx) => {
+      let tipAnchorIndex = 0;
+      let midAnchorIndex = 0;
+      const activeSprayAnchors = sprayAnchors.filter((anchor, index) => {
+        if (index === 0) return true;
+        const anchorIndex = anchor.isTip ? tipAnchorIndex++ : midAnchorIndex++;
+        return anchorIndex % bonsaiAnchorStride === 0;
+      });
+
+      activeSprayAnchors.forEach((anchor, aIdx) => {
         const countHere = anchor.isTip ? leavesPerTip : leavesPerMid;
         for (let l = 0; l < countHere; l++) {
           const ringT = l / Math.max(1, countHere);
@@ -3839,7 +4685,8 @@ export function generateComposedBotanicalGeometry(
             Math.sin(lAng) * (0.58 + ringT * 0.36)
           ).normalize();
 
-          const sprScale = anchor.scale * sizeBaseScale * (0.86 + rand() * 0.28);
+          const sprScale =
+            anchor.scale * sizeBaseScale * bonsaiLeafSize * (0.86 + rand() * 0.28);
           const rollRad = (rand() - 0.5) * 0.45;
           const tmplIdx = (l + aIdx) % templateVariants;
 
@@ -3892,7 +4739,7 @@ export function generateComposedBotanicalGeometry(
               leafTemplates[(aIdx + wDrop) % templateVariants],
               dropPos,
               downDir,
-              anchor.scale * 0.42,
+              anchor.scale * 0.42 * bonsaiLeafSize,
               (rand() - 0.5) * 0.35
             );
           }
@@ -3954,6 +4801,23 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
+      if (p.customFlower) {
+        const flowerGeos = buildCustomFlowerGeometry(p.customFlower, { densityMult, rand });
+        const scale = Math.min(0.75, Math.max(0.22, node.radius * (node.isPrimaryApex ? 1.0 : 0.82)));
+        const stemTan = node.dir.clone().normalize();
+        const upDir = new THREE.Vector3(0, 1, 0);
+        const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, stemTan);
+        const mat = new THREE.Matrix4().compose(
+          node.pos.clone(),
+          qAlign,
+          new THREE.Vector3(scale, scale, scale)
+        );
+        flowerGeos.forEach((fg) => {
+          fg.applyMatrix4(mat);
+          detailGeometries.push(ensureStandardAttributes(fg));
+        });
+        return;
+      }
       const budScale = Math.min(0.48, Math.max(0.18, node.radius * (node.isPrimaryApex ? 1.05 : 0.78)));
       const budParts = buildSculptedFlowerCorollaOrBud(
         el,
@@ -4061,17 +4925,34 @@ export function generateComposedBotanicalGeometry(
           colAccent,
           rand
         );
-      const clusterParts = buildCustomElementFoliageCluster(
-        el,
-        Math.max(0.35, node.radius),
-        inst.main,
-        inst.tip,
-        inst.flower,
-        densityMult,
-        rand
-      );
+      const clusterParts =
+        p.customLeaf && p.engine === 'composed_custom'
+          ? [
+              buildCustomLeafCluster(
+                p.customLeaf,
+                canopyAttachmentNodes.length > 1
+                  ? Math.max(0.24, node.radius * 0.92)
+                  : Math.max(0.42, node.radius),
+                p.leafDensity || 5,
+                lod,
+                rand,
+                p.leafWidthRatio,
+                p.leafBend
+              ),
+            ]
+          : buildCustomElementFoliageCluster(
+              el,
+              canopyAttachmentNodes.length > 1
+                ? Math.max(0.12, node.radius)
+                : Math.max(0.35, node.radius),
+              inst.main,
+              inst.tip,
+              inst.flower,
+              densityMult,
+              rand
+            );
       const upDir = new THREE.Vector3(0, 1, 0);
-      const aimDir = node.dir.clone().lerp(upDir, 0.62).normalize();
+      const aimDir = node.dir.clone().lerp(upDir, canopyAttachmentNodes.length > 1 ? 0.34 : 0.62).normalize();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(upDir, aimDir);
       const mat = new THREE.Matrix4().makeRotationFromQuaternion(qAlign);
       mat.setPosition(node.pos.x, node.pos.y, node.pos.z);
@@ -4086,39 +4967,44 @@ export function generateComposedBotanicalGeometry(
 
   // ═══════════════════════════════════════════════════════════════════════════
   // LAYER 4: HANGING / TENDRIL / FILAMENT ELEMENT ("hangingElement")
-  // (Skip extra stem filaments if buildSculptedUmbrellaFungiCap already placed under-cap filaments)
+  // (Skip extra stem filaments if buildSculptedUmbrellaFungiCap already placed under-cap filaments or iso === 'canopy')
   // ═══════════════════════════════════════════════════════════════════════════
-  const filCount = Math.max(0, Math.round((el.filamentCount ?? 10) * Math.min(1.4, densityMult)));
-  const filLenMult = THREE.MathUtils.clamp(el.filamentLength ?? 1.0, 0.3, 2.2);
+  if (iso !== 'canopy') {
+    const filCount = Math.max(0, Math.round((el.filamentCount ?? 10) * Math.min(1.4, densityMult)));
+    const filLenMult = THREE.MathUtils.clamp(el.filamentLength ?? 1.0, 0.3, 2.2);
 
-  const branchSources =
-    padSubBranchCurves.length > 0
-      ? [...padSubBranchCurves, ...mainStemCurves.slice(1)]
-      : mainStemCurves;
+    const branchSources =
+      padSubBranchCurves.length > 0
+        ? [...padSubBranchCurves, ...mainStemCurves.slice(1)]
+        : mainStemCurves.length > 1
+        ? mainStemCurves.slice(1)
+        : mainStemCurves;
 
-  const effectiveHanging =
-    el.canopyElement === 'custom_fungi_cap' && el.hangingElement === 'weeping_filaments'
-      ? 'none'
-      : el.hangingElement;
+    const effectiveHanging =
+      el.canopyElement === 'custom_fungi_cap' && el.hangingElement === 'weeping_filaments'
+        ? 'none'
+        : el.hangingElement;
 
-  applyHangingElementGeometries(
-    effectiveHanging,
-    filCount,
-    filLenMult,
-    branchSources,
-    H,
-    R,
-    leafScale,
-    colTrunk,
-    colTrunkDark,
-    colLeafMain,
-    colLeafTip,
-    colFlower,
-    colAccent,
-    bodyGeometries,
-    detailGeometries,
-    rand
-  );
+    applyHangingElementGeometries(
+      effectiveHanging,
+      filCount,
+      filLenMult,
+      branchSources,
+      H,
+      R,
+      leafScale,
+      colTrunk,
+      colTrunkDark,
+      colLeafMain,
+      colLeafTip,
+      colFlower,
+      colAccent,
+      bodyGeometries,
+      detailGeometries,
+      rand,
+      mainStemCurves
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // HYBRID VLM + PHOTO BOUNDING ENVELOPE & COLOR-MAP PROJECTION

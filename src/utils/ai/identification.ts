@@ -544,6 +544,8 @@ export function buildHeuristicIdentificationFromPrepared(
     isSpotted: !isTallBloomingAgave && vf.capSpotVariance >= 0.3,
     isWeeping: sub === 'weeping_willow_tree' || sub === 'weeping_wisteria_tree',
     providerUsed: 'Pre-escaneo Morfológico',
+    confidencePct: prepared.detectedConfidencePct ?? 100,
+    detectedKingdom: k,
   };
 }
 

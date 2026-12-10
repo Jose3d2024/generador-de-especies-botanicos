@@ -41,7 +41,8 @@ export function applySurfaceElementGeometries(
   densityMult: number,
   thornDensity: number,
   thornLength: number,
-  rand: () => number
+  rand: () => number,
+  thornCurvature = 0.3
 ): void {
   if (surfaceType === 'braided_vines') {
     mainStemCurves.slice(0, 4).forEach(({ curve, rStart, rEnd }, idx) => {
@@ -116,23 +117,26 @@ export function applySurfaceElementGeometries(
 
           const tLen = Math.max(0.06, rHere * 2.2 * thornScale * (1.1 - t * 0.35));
           const tBaseR = Math.max(0.014, rHere * 0.38);
+          const hook = THREE.MathUtils.clamp(thornCurvature, 0, 1);
+          const upBias1 = THREE.MathUtils.lerp(0.28, -0.10, hook);
+          const upBias2 = THREE.MathUtils.lerp(0.35, -0.68, hook);
 
           const p0 = pt.clone();
           const p1 = pt
             .clone()
             .addScaledVector(outDir, rHere + tLen * 0.55)
-            .addScaledVector(T, tLen * 0.2);
+            .addScaledVector(T, tLen * upBias1);
           const p2 = p1
             .clone()
-            .addScaledVector(outDir, tLen * 0.45)
-            .addScaledVector(T, tLen * 0.38);
+            .addScaledVector(outDir, tLen * (0.48 - hook * 0.14))
+            .addScaledVector(T, tLen * upBias2);
 
           detailGeometries.push(
             buildSmoothCurveTube(
               [p0, p1, p2],
               tBaseR,
               0.002,
-              5,
+              7,
               4,
               colLeafMain,
               colLeafTip,
@@ -584,7 +588,8 @@ export function buildIsolatedSurfacePreviewGroup(
     rand,
     isFluted ? 10 : 5,
     isFluted ? 0.24 : 0.08,
-    true
+    true,
+    { capTop: true, capBottom: true }
   );
 
   const bodyGeometries: THREE.BufferGeometry[] = [stemTube];
@@ -613,6 +618,7 @@ export function buildIsolatedSurfacePreviewGroup(
     vertexColors: true,
     roughness: surfaceType === 'smooth_striated' ? 0.42 : 0.72,
     metalness: 0.05,
+    side: THREE.DoubleSide,
   });
   bodyGeometries.forEach((g) => group.add(new THREE.Mesh(g, bodyMat)));
 

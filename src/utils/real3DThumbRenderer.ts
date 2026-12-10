@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import {
   BarkType,
   CanopyElementType,
+  CustomBotanicalElement,
   HangingElementType,
+  IsolatedPartPreviewMode,
   QualitySettings,
   StemStructureType,
   SurfaceElementType,
@@ -12,6 +14,7 @@ import {
 } from '../types/botany';
 import { DEFAULT_TREE_PARAMS } from '../data/speciesCatalog';
 import { buildBotanicalMaterials, generateProceduralTree } from '../engine/treeGenerator';
+import { ensureBotanicalAoUv2 } from '../engine/tree/botanicalMaterials';
 import {
   buildIsolatedHangingPreviewGroup,
   buildIsolatedSurfacePreviewGroup,
@@ -271,13 +274,114 @@ export function getCachedReal3DThumb(cacheKey: string): string | undefined {
 }
 
 /**
+ * Renders an isolated 3D thumbnail for a saved part module (used by Part Studio gallery/save).
+ */
+export function renderIsolatedSavedPartThumbnail(
+  partType: string,
+  element: CustomBotanicalElement,
+  params?: Partial<TreeParams>
+): string | null {
+  const pt = String(partType);
+  const iso: IsolatedPartPreviewMode =
+    pt === 'flower' ? 'flower' :
+    pt === 'leaf' ? 'leaf' :
+    pt === 'stem' ? 'stem' :
+    pt === 'branches' ? 'stem' :
+    pt === 'surface' ? 'surface' :
+    pt === 'hanging' ? 'hanging' :
+    pt === 'canopy' ? 'canopy' :
+    pt === 'synthesizedTip' ? 'canopy' :
+    pt === 'basalFoliage' ? 'basal' :
+    'canopy';
+
+  const p: TreeParams = {
+    ...DEFAULT_TREE_PARAMS,
+    ...(params || {}),
+    engine: 'composed_custom',
+    foliageType: 'ai_custom_element',
+    isolatedPartPreview: iso,
+    customElement: {
+      ...((DEFAULT_TREE_PARAMS.customElement as CustomBotanicalElement) || ({} as CustomBotanicalElement)),
+      ...((params?.customElement as CustomBotanicalElement) || ({} as CustomBotanicalElement)),
+      ...element,
+    },
+    customFlower: (params as any)?.customFlower ?? (DEFAULT_TREE_PARAMS as any).customFlower,
+    windEnabled: false,
+    tonalMode: (params?.tonalMode as any) || 'natural_botanical',
+  };
+
+  if (pt === 'flower') {
+    (p as any).canopyElement = 'custom_flower_corolla';
+    if (p.customElement) p.customElement.canopyElement = 'custom_flower_corolla';
+  }
+
+  const key = [
+    'savedpart_v2',
+    pt,
+    element?.id || (element as any)?.name || 'x',
+    p.colorTrunk,
+    p.colorLeafMain,
+    p.colorFlower,
+    p.colorAccent,
+    p.barkType,
+    (p as any).customFlower?.id || '',
+  ].join('_');
+  const cached = getCachedReal3DThumb(key);
+  if (cached) return cached;
+
+  const rig = getOffscreenRig();
+  if (!rig) return null;
+  const { renderer, scene, camera } = rig;
+
+  let group: THREE.Group | null = null;
+  try {
+    scene.background = new THREE.Color('#2c3a4f');
+    const windUniform = { value: 0 };
+    const res = generateProceduralTree(p, THUMB_QUALITY, windUniform, 1);
+    group = res.group;
+    group.position.set(0, 0, 0);
+    scene.add(group);
+
+    const box = new THREE.Box3().setFromObject(group);
+    const sphere = new THREE.Sphere();
+    if (!box.isEmpty()) box.getBoundingSphere(sphere);
+    else sphere.set(new THREE.Vector3(0, 1, 0), 1);
+    const r = Math.max(0.35, sphere.radius);
+    const dist = r * 2.6;
+    camera.position.set(dist * 0.65, sphere.center.y + r * 0.35, dist * 0.85);
+    camera.lookAt(sphere.center.x, sphere.center.y, sphere.center.z);
+    camera.near = Math.max(0.01, dist / 100);
+    camera.far = dist * 20;
+    camera.updateProjectionMatrix();
+
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    if (url) {
+      setMemoryThumb(key, url);
+      dirtyThumbKeys.add(key);
+      schedulePersistThumbs(250);
+    }
+    return url || null;
+  } catch {
+    return null;
+  } finally {
+    if (group) {
+      scene.remove(group);
+      disposeGroupMeshes(group);
+    }
+  }
+}
+
+/**
  * Renders an authentic 3D miniature snapshot of any botanical TreeParams using Three.js.
  */
 export function renderReal3DThumbnail(
   cacheKey: string,
   params: TreeParams,
   bgHex = '#0a111a',
-  focusMode: 'full' | 'crown' | 'trunk' | 'base' = 'full'
+  focusMode: 'full' | 'crown' | 'trunk' | 'base' = 'full',
+  _qualityOverride?: Partial<QualitySettings>,
+  _allowDuringInteraction?: boolean
 ): string | null {
   loadPersistedThumbs();
   const existing = memoryThumbCache.get(cacheKey);
@@ -457,6 +561,12 @@ export function getPartThumbCacheKey(
 ): string {
   if (kind === 'tip') return `part_tip_v8_${value}`;
   if (kind === 'bark') return `part_bark_swatch_v11_${value}`;
+  if (kind === 'flower') {
+    const colM = colors?.main || '#f472b6';
+    const colF = colors?.flower || '#f472b6';
+    const colA = colors?.accent || '#38bdf8';
+    return `part_flower_v1_${value}_${colM}_${colF}_${colA}`;
+  }
   const colT = colors?.trunk || '#7c5333';
   const colM = colors?.main || '#22c55e';
   const colF = colors?.flower || '#f472b6';
@@ -605,11 +715,49 @@ export function renderReal3DPartThumbnail(
       4
     );
     foliageMaterial.dispose();
+    ensureBotanicalAoUv2(swatchGeo);
 
     const barkMesh = new THREE.Mesh(swatchGeo, barkMaterial);
     const barkGroup = new THREE.Group();
     barkGroup.add(barkMesh);
     return renderIsolatedGroupThumbnail(key, barkGroup, '#0b111b', true);
+  }
+
+  if (kind === 'flower') {
+    const flowerParams: TreeParams = {
+      ...DEFAULT_TREE_PARAMS,
+      engine: 'composed_custom',
+      foliageType: 'ai_custom_element',
+      isolatedPartPreview: 'flower',
+      height: 1.2,
+      radius: 0.2,
+      leafScale: 1.0,
+      branchCount: 0,
+      levels: 1,
+      showRoots: false,
+      colorTrunk: colT,
+      colorLeafMain: colM,
+      colorLeafTip: colTip,
+      colorFlower: colF,
+      colorAccent: colA,
+      customElement: {
+        ...(DEFAULT_TREE_PARAMS.customElement as any),
+        id: key,
+        name: value,
+        scientificName: 'Botanica floralis',
+        description: '',
+        createdAt: 0,
+        stemStructure: 'herbaceous_curved_stalk',
+        canopyElement: 'custom_flower_corolla',
+        surfaceElement: 'smooth_striated',
+        hangingElement: 'none',
+        synthesizedTipPrimitive: 'none',
+        synthesizedBasalFoliage: 'none',
+      } as CustomBotanicalElement,
+    };
+    const windUniform = { value: 0 };
+    const res = generateProceduralTree(flowerParams, THUMB_QUALITY, windUniform, 1);
+    return renderIsolatedGroupThumbnail(key, res.group, partStudioBg);
   }
 
   const baseCustom = {

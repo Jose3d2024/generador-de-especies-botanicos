@@ -421,6 +421,13 @@ export function extractPhotoSculptBlueprint(
     Math.min(14, Math.round(6 + vf.edgeSpikiness * 12 + (vf.vividClusterCount >= 3 ? 2 : 0)))
   );
 
+  // Extract trunk-specific S-curve points and base lean angle from the 2D scan
+  const trunkSliceCount = Math.max(2, Math.floor(SLICE_COUNT * stemTopFrac));
+  const trunkCurvePoints = slices.slice(0, trunkSliceCount).map(s => s.cx);
+  const botCx = slices[0].cx;
+  const topCx = slices[trunkSliceCount - 1].cx;
+  const trunkLeanAngle = Math.atan2(topCx - botCx, stemTopFrac);
+
   const blueprint: PhotoSculptBlueprint = {
     aspectRatio,
     stemTopFrac,
@@ -430,6 +437,9 @@ export function extractPhotoSculptBlueprint(
     maxBranchColumns,
     hasMultiBranchGaps: multiIntervalSlices >= Math.max(3, Math.round(SLICE_COUNT * 0.16)) && maxBranchColumns >= 2,
     photoEnvelopeStrength: 0.72,
+    trunkCurvePoints,
+    trunkLeanAngle,
+    trunkSCurve: Math.abs(topCx - botCx) > 0.05 ? 0.45 : 0,
     slices,
     colorGridW,
     colorGridH,

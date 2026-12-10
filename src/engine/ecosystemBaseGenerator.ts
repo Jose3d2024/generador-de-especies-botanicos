@@ -240,7 +240,8 @@ function buildTerrainIslandMesh(
   pal: BiomePalette,
   biome: Exclude<ResolvedEcosystemBase, 'clean_pedestal'>,
   seed: number,
-  rand: () => number
+  rand: () => number,
+  rootErosion = 0.35
 ): THREE.BufferGeometry {
   // Polar disc from center (ring 0) to rim (ringSegs), then bevelled cliff drop + bottom cap
   const totalRings = ringSegs + 3; // +1 bevel lip, +1 cliff bottom, +1 center bottom close
@@ -284,12 +285,17 @@ function buildTerrainIslandMesh(
         const pz = sinT * rad;
         y = evaluateSurfaceY(px, pz, baseRadius, pal, biome, seed);
 
-        // Vertex color blend from root soil -> biome surface -> perimeter tone
+        // Vertex color blend from eroded wet root soil + vault AO -> biome surface -> perimeter tone
         const noiseTint = (hash2D(px * 0.9, pz * 0.9, seed + 17) + 1) * 0.5;
-        if (rFrac < 0.36) {
-          tmpCol.copy(cSoil).lerp(cMid, THREE.MathUtils.smoothstep(rFrac, 0.14, 0.36));
+        const soilInner = 0.14 + rootErosion * 0.14;
+        const soilOuter = 0.36 + rootErosion * 0.22;
+        if (rFrac < soilOuter) {
+          tmpCol.copy(cSoil).lerp(cMid, THREE.MathUtils.smoothstep(rFrac, soilInner, soilOuter));
+          // Sombra de bóveda y tierra húmeda oscura lavada directamente bajo el arco de raíces
+          const vaultShadow = (1.0 - THREE.MathUtils.smoothstep(rFrac, 0.0, soilInner + 0.12)) * (0.28 + rootErosion * 0.38);
+          tmpCol.multiplyScalar(1.0 - vaultShadow);
         } else {
-          tmpCol.copy(cMid).lerp(cOuter, THREE.MathUtils.smoothstep(rFrac, 0.45, 0.95));
+          tmpCol.copy(cMid).lerp(cOuter, THREE.MathUtils.smoothstep(rFrac, 0.48, 0.95));
         }
         tmpCol.offsetHSL(0, 0, (noiseTint - 0.5) * 0.06);
       } else if (ri === ringSegs + 1) {
@@ -429,6 +435,109 @@ function buildMineralCrystal(
   return std;
 }
 
+export interface EcosystemRockObstacle {
+  x: number;
+  z: number;
+  radius: number;
+  topY: number;
+}
+
+export function computeEcosystemBaseRadius(
+  params: TreeParams,
+  quality: QualitySettings,
+  modelRadiusHint?: number
+): number {
+  const scaleMult = quality.ecosystemBaseScale ?? 1.0;
+  const rootSpreadEst =
+    params.showRoots !== false
+      ? Math.max(
+          (params.radius || 0.25) * 3.6,
+          (params.radius || 0.25) * (1.8 + (params.rootLength ?? 1.2) * 2.4)
+        )
+      : (params.radius || 0.25) * 2.2;
+  const estModelR = modelRadiusHint ?? Math.max(rootSpreadEst * 1.15, (params.height || 5) * 0.42);
+  const autoFootprint = Math.max(
+    3.6,
+    Math.min(13.5, Math.max(estModelR * 0.88, rootSpreadEst * 1.18))
+  );
+  return THREE.MathUtils.clamp(autoFootprint * scaleMult, 1.6, 16.5);
+}
+
+/**
+ * Deterministically returns the exact (x, z, radius, topY) of every rock/boulder prop on the
+ * ecosystem island so root generators can wrap over or deflect cleanly around boulders.
+ */
+export function getEcosystemRockObstacles(
+  selectedBase: EcosystemBaseType,
+  params: TreeParams,
+  quality: QualitySettings,
+  modelRadiusHint?: number
+): EcosystemRockObstacle[] {
+  if (quality.showGroundDisk === false) return [];
+  const resolved = resolveEcosystemBase(selectedBase, params);
+  if (resolved === 'clean_pedestal') return [];
+
+  const baseRadius = computeEcosystemBaseRadius(params, quality, modelRadiusHint);
+  const pal = getBiomePalette(resolved, params);
+  const density = THREE.MathUtils.clamp(quality.meshDensity ?? 1.0, 0.25, 1.8);
+  const propCount = Math.max(6, Math.round(14 * Math.min(1.3, density)));
+  const minRing =
+    resolved === 'mossy_forest_floor' ||
+    resolved === 'aquatic_reef_seabed' ||
+    resolved === 'aquatic_volcanic_reef'
+      ? 0.42
+      : 0.32;
+  const maxRing = 0.84;
+
+  const propRand = createPRNG((params.seed || 4210) + 9973);
+  const obstacles: EcosystemRockObstacle[] = [];
+
+  for (let i = 0; i < propCount; i++) {
+    const ang = i * 2.39996 + propRand() * 0.55;
+    const dist = baseRadius * (minRing + Math.sqrt((i + 0.5) / propCount) * (maxRing - minRing));
+    const px = Math.cos(ang) * dist;
+    const pz = Math.sin(ang) * dist;
+    const surfY = evaluateSurfaceY(px, pz, baseRadius, pal, resolved, params.seed);
+    const scRand = propRand();
+
+    let isRock = false;
+    let rockRad = 0;
+    let rockH = 0;
+
+    if (resolved === 'exoplanetary_crater' && i % 2 === 0) {
+      const sc = baseRadius * (0.045 + scRand * 0.045);
+      isRock = true; rockRad = sc * 1.35; rockH = sc * 0.65;
+    } else if (resolved === 'aquatic_volcanic_reef' || resolved === 'aquatic_reef_seabed' || resolved === 'aquatic_sand_ripples') {
+      const sc = baseRadius * (0.05 + scRand * 0.055);
+      isRock = true; rockRad = sc * 1.45; rockH = sc * 0.65;
+    } else if (resolved === 'desert_dunes' || resolved === 'alpine_granite') {
+      const sc = baseRadius * (0.045 + scRand * 0.065);
+      isRock = true; rockRad = sc * 1.35; rockH = sc * 0.72;
+    } else if (resolved === 'mossy_forest_floor' && i % 2 === 1) {
+      const sc = baseRadius * (0.04 + scRand * 0.045);
+      isRock = true; rockRad = sc * 1.45; rockH = sc * 0.40;
+    } else if (
+      resolved !== 'exoplanetary_crater' &&
+      resolved !== 'mossy_forest_floor' &&
+      i % 3 === 0
+    ) {
+      const sc = baseRadius * (0.04 + scRand * 0.045);
+      isRock = true; rockRad = sc * 1.35; rockH = sc * 0.60;
+    }
+
+    if (isRock) {
+      obstacles.push({
+        x: px,
+        z: pz,
+        radius: rockRad,
+        topY: surfY + rockH,
+      });
+    }
+  }
+
+  return obstacles;
+}
+
 /**
  * Builds the complete integrated 3D Ecosystem Base Group scaled proportionally
  * to the specimen height and footprint.
@@ -444,9 +553,7 @@ export function generateEcosystemBaseGroup(
   const group = new THREE.Group();
   group.name = `EcosystemBase_${resolved}`;
 
-  const scaleMult = quality.ecosystemBaseScale ?? 1.0;
-  // Keep base radius independent of plant height/crown sliders so resizing the plant only scales the plant
-  const baseRadius = THREE.MathUtils.clamp(3.6 * scaleMult, 1.4, 9.6);
+  const baseRadius = computeEcosystemBaseRadius(params, quality, modelRadius);
 
   const isClean = resolved === 'clean_pedestal' || quality.viewportMode === 'clay';
 
@@ -476,6 +583,7 @@ export function generateEcosystemBaseGroup(
   const accentGeos: THREE.BufferGeometry[] = [];
 
   // 1. Main Organic Sculpted Terrain Island
+  const rootErosion = params.showRoots === false ? 0 : THREE.MathUtils.clamp(params.rootElevation ?? 0.35, 0, 1);
   const islandGeo = buildTerrainIslandMesh(
     baseRadius,
     radialSegs,
@@ -483,7 +591,8 @@ export function generateEcosystemBaseGroup(
     pal,
     resolved,
     params.seed,
-    rand
+    rand,
+    rootErosion
   );
   terrainGeos.push(islandGeo);
 
@@ -497,12 +606,16 @@ export function generateEcosystemBaseGroup(
       : 0.32;
   const maxRing = 0.84;
 
+  const propRand = createPRNG((params.seed || 4210) + 9973);
+
   for (let i = 0; i < propCount; i++) {
-    const ang = i * 2.39996 + rand() * 0.55;
+    const ang = i * 2.39996 + propRand() * 0.55;
     const dist = baseRadius * (minRing + Math.sqrt((i + 0.5) / propCount) * (maxRing - minRing));
     const px = Math.cos(ang) * dist;
     const pz = Math.sin(ang) * dist;
     const surfY = evaluateSurfaceY(px, pz, baseRadius, pal, resolved, params.seed);
+    // Keep PRNG sequence identical to getEcosystemRockObstacles
+    void propRand();
 
     if (resolved === 'exoplanetary_crater') {
       // Basalt boulders + angled alien mineral crystals around the crater rim

@@ -22,10 +22,50 @@ import {
 import {
   attachBotanicalShader,
 } from './botanicalShader';
+import { applySpeciesRealPBRToMaterial } from '../pbrTextureLoader';
 
 import {
   resolveEffectiveTranslucency,
 } from './treeHelpers';
+
+type BarkTextureMaterial = THREE.Material & {
+  map?: THREE.Texture | null;
+  normalMap?: THREE.Texture | null;
+  roughnessMap?: THREE.Texture | null;
+  displacementMap?: THREE.Texture | null;
+  aoMap?: THREE.Texture | null;
+};
+
+function applyBarkTextureRepeat(material: THREE.Material, repeatX: number, repeatY: number): void {
+  const texturedMaterial = material as BarkTextureMaterial;
+  const ownedTextures: THREE.Texture[] = [];
+
+  for (const slot of ['map', 'normalMap', 'roughnessMap', 'displacementMap', 'aoMap'] as const) {
+    const source = texturedMaterial[slot];
+    if (!source || (source.repeat.x === repeatX && source.repeat.y === repeatY)) continue;
+
+    const texture = source.clone();
+    texture.repeat.set(repeatX, repeatY);
+    texture.needsUpdate = true;
+    texturedMaterial[slot] = texture;
+    ownedTextures.push(texture);
+  }
+
+  if (ownedTextures.length > 0) {
+    material.addEventListener('dispose', () => ownedTextures.forEach((texture) => texture.dispose()));
+  }
+}
+
+export function ensureBotanicalAoUv2(geometry: THREE.BufferGeometry): void {
+  if (geometry.attributes.uv2) return;
+  const uv = geometry.attributes.uv;
+  if (uv) {
+    geometry.setAttribute('uv2', uv.clone());
+    return;
+  }
+  const vertexCount = geometry.attributes.position?.count ?? 0;
+  geometry.setAttribute('uv2', new THREE.Float32BufferAttribute(vertexCount * 2, 2));
+}
 
 export function buildBotanicalMaterials(
   p: TreeParams,
@@ -70,6 +110,10 @@ export function buildBotanicalMaterials(
   }
 
   const effectiveBarkType = p.barkType || 'fissured';
+  const barkRepeatX = THREE.MathUtils.clamp(p.patternScale ?? 1, 0.25, 3) *
+    THREE.MathUtils.clamp(p.patternScaleX ?? 1, 0.25, 3);
+  const barkRepeatY = THREE.MathUtils.clamp(p.patternScale ?? 1, 0.25, 3) *
+    THREE.MathUtils.clamp(p.patternScaleY ?? 1, 0.25, 3);
   const barkTex = getBarkTextures(
     effectiveBarkType,
     q.textureQuality,
@@ -77,6 +121,11 @@ export function buildBotanicalMaterials(
     p.colorTrunk,
     p.colorAccent || p.colorFlower
   );
+  const isLayeredBark =
+    effectiveBarkType === 'tule_ancient_cypress' || effectiveBarkType === 'pinus_rugged_scales';
+  const barkDisplacementScale =
+    (isLayeredBark ? 0.006 : 0.012) *
+    THREE.MathUtils.clamp(p.barkNormalRelief ?? 1, 0.15, 2.5);
   const customLeafTex =
     p.customLeaf && p.representationStyle === 'botanical_leaves'
       ? getCustomLeafTextures(p.customLeaf, maxAnisotropy)
@@ -93,6 +142,7 @@ export function buildBotanicalMaterials(
       map: barkTex.map,
       wireframe,
     });
+    applyBarkTextureRepeat(barkMat, barkRepeatX, barkRepeatY);
     const folMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       map: foliageTex.map,
@@ -138,8 +188,12 @@ export function buildBotanicalMaterials(
       vertexColors: true,
       map: barkTex.map,
       normalMap: barkTex.normalMap,
-      normalScale: new THREE.Vector2(1.35, 1.35),
+      normalScale: new THREE.Vector2(isLayeredBark ? 0.9 : 1.35, isLayeredBark ? 0.9 : 1.35),
       roughnessMap: barkTex.roughnessMap,
+      displacementMap: barkTex.displacementMap,
+      displacementScale: barkDisplacementScale,
+      aoMap: barkTex.aoMap,
+      aoMapIntensity: p.barkAOIntensity ?? 0.85,
       roughness: p.barkRoughness || 0.84,
       metalness: 0.02,
       wireframe,
@@ -157,6 +211,7 @@ export function buildBotanicalMaterials(
     if (p.windEnabled) {
       attachBotanicalShader(folMat, p, windUniform, true);
     }
+    applyBarkTextureRepeat(barkMat, barkRepeatX, barkRepeatY);
     return { barkMaterial: barkMat, foliageMaterial: folMat };
   }
 
@@ -191,6 +246,8 @@ export function buildBotanicalMaterials(
   const isHighDetail = q.polygonLod === 'high' || (q.meshDensity ?? 1.0) >= 1.2;
   const barkNormalStrength = useBarkTransmission
     ? 0.55
+    : isLayeredBark
+    ? 0.9
     : isUltraDetail
     ? 1.95
     : isHighDetail
@@ -198,6 +255,8 @@ export function buildBotanicalMaterials(
     : 1.25;
   const barkGpuDispScale = useBarkTransmission
     ? 0.0
+    : isLayeredBark
+    ? Math.min(0.008, Math.max(0.003, (p.radius || 0.25) * 0.01))
     : isUltraDetail
     ? Math.min(0.032, Math.max(0.016, (p.radius || 0.25) * 0.08))
     : isHighDetail
@@ -232,6 +291,10 @@ export function buildBotanicalMaterials(
     normalMap: barkTex.normalMap,
     normalScale: new THREE.Vector2(barkNormalStrength, barkNormalStrength),
     roughnessMap: barkTex.roughnessMap,
+    displacementMap: barkTex.displacementMap,
+    displacementScale: barkDisplacementScale,
+    aoMap: barkTex.aoMap,
+    aoMapIntensity: p.barkAOIntensity ?? 0.85,
     wireframe,
   });
 
@@ -275,7 +338,7 @@ export function buildBotanicalMaterials(
         flatShading: flatShade,
         map: foliageTex.map,
         normalMap: foliageTex.normalMap,
-        normalScale: new THREE.Vector2(0.45, 0.45),
+        normalScale: new THREE.Vector2(1.15, 1.15),
         roughnessMap: customLeafTex ? customLeafTex.roughnessMap : null,
         transparent: isTranslucentCanopy,
         opacity: effectiveOpacity,
@@ -290,7 +353,7 @@ export function buildBotanicalMaterials(
         flatShading: flatShade,
         map: foliageTex.map,
         normalMap: foliageTex.normalMap,
-        normalScale: new THREE.Vector2(0.4, 0.4),
+        normalScale: new THREE.Vector2(1.05, 1.05),
         roughnessMap: customLeafTex ? customLeafTex.roughnessMap : null,
         transparent: isTranslucentCanopy,
         opacity: effectiveOpacity,
@@ -316,5 +379,28 @@ export function buildBotanicalMaterials(
   attachBotanicalShader(barkMat, barkParams, windUniform, false, barkGpuDispScale);
   attachBotanicalShader(folMat, p, windUniform, true);
 
+  // Integración PBR real: cargar mapas fotográficos descargados (WebP) si useRealTextures !== false
+  // Si el usuario aplicó explícitamente una textura personalizada o especie real desde Shader Studio
+  // (custom_photo_*), respetar esa textura sin sobrescribirla con el presetId original.
+  const targetSpeciesId = p.id || p.presetId;
+  const isCustomPhotoBark = String(p.barkType || '').startsWith('custom_photo_');
+  if (targetSpeciesId && p.useRealTextures !== false) {
+    if (!isCustomPhotoBark) {
+      applySpeciesRealPBRToMaterial(barkMat, targetSpeciesId, 'bark', {
+        normalStrength: 2.8,
+        normalScale: 2.0,
+        aoIntensity: p.barkAOIntensity ?? 0.85,
+      });
+    }
+    if (p.customLeafAlphaMap && folMat instanceof THREE.MeshStandardMaterial) {
+      folMat.alphaTest = Math.max(folMat.alphaTest, 0.45);
+      applySpeciesRealPBRToMaterial(folMat, targetSpeciesId, 'foliage', {
+        normalStrength: 1.6,
+        normalScale: 1.2,
+      });
+    }
+  }
+
+  applyBarkTextureRepeat(barkMat, barkRepeatX, barkRepeatY);
   return { barkMaterial: barkMat, foliageMaterial: folMat };
 }

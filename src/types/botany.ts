@@ -40,7 +40,9 @@ export type StemStructureType =
   | 'lepidodendron_scale_pillar'
   | 'prehistoric_monolith_spire'
   | 'colossal_tule_buttress_mega_trunk'
-  | 'monumental_ficus_macrophylla';
+  | 'monumental_ficus_macrophylla'
+  | 'bennettitalean_branched_pillar'
+  | 'cycadeoidea_armored_barrel';
 
 export type CanopyElementType =
   | 'cloud_bonsai_pads'
@@ -169,11 +171,16 @@ export interface CustomBotanicalElement {
   padLayers: number;
   lobeCount: number;
   cupDepth: number;
+  // Extra photo-derived geometry traits
+  trunkCurvePoints?: number[];
+  trunkLeanAngle?: number;
   // Parametric Custom Trunk, Branch, Cap, Leaf & Petal Morphology
   stemCount?: number;
   trunkBentS?: number;
   branchSpread?: number;
   branchDroop?: number;
+  primaryBranchCount?: number;
+  branchChaos?: number;
   capDomeHeight?: number;
   capSpotDensity?: number;
   gillCount?: number;
@@ -194,6 +201,41 @@ export interface CustomBotanicalElement {
   petalCupping?: number;
   petalTwistDeg?: number;
   petalMarginWave?: number;
+  // Extended Morphological Variety Parameters
+  radialSides?: number;
+  twistAngle?: number;
+  fluteDepth?: number;
+  taperRatio?: number;
+  branchAngle?: number;
+  thornCurvature?: number;
+  tendrilSpiralFreq?: number;
+  crossSectionProfile?: 'straight' | 'fluted' | 'concave' | 'convex' | 'custom_polygon';
+  fluteCount?: number;
+  radialDepth?: number;
+  /** AI-friendly trunk radius alias (meters). The app mirrors it into params.radius. */
+  trunkRadius?: number;
+  /** AI-friendly trunk height alias (meters). The app mirrors it into params.height. */
+  trunkHeight?: number;
+  /** 0..1 strength of visible growth rings / annular bark markings (palms, bamboos). */
+  ringMarking?: number;
+  /** 0..1 strength of basal buttress roots/flare (palms, ficus, tule). */
+  buttressFlare?: number;
+  verticalCurvePoints?: Array<{ x: number; y: number }>;
+  crossSectionPoints?: Array<{ x: number; y: number } | [number, number]>;
+  /** Perfil de radio relativo (base->ápice), 8–12 valores, para siluetas libres de tronco. */
+  trunkRadiusProfile?: number[];
+  segmentOffsets?: Array<{ x: number; z: number; scale: number }>;
+  buttressHeight?: number;
+  buttressCount?: number;
+  buttressProjection?: number;
+  stemBraidTurns?: number;
+  stemBraidFusion?: number;
+  internodeRingCount?: number;
+  internodeRingRelief?: number;
+  internodeZigzag?: number;
+  basalLean?: number;
+  forkHeight?: number;
+  organicAxisNoise?: number;
   aiNewPartsReport?: string;
   /** Direct 2D-to-3D Silhouette & Pixel Color-Map Reconstruction Blueprint extracted from user reference photo */
   photoSculptData?: PhotoSculptBlueprint;
@@ -237,6 +279,9 @@ export interface PhotoSculptBlueprint {
   hasMultiBranchGaps?: boolean;
   /** Strength (0..1) of bounding envelope & color-map projection in Hybrid VLM+Photo mode */
   photoEnvelopeStrength?: number;
+  trunkCurvePoints?: number[];
+  trunkLeanAngle?: number;
+  trunkSCurve?: number;
   slices: PhotoSculptSlice[];
   /** Compact 16x16 foreground color map (row-major from y=0 bottom to y=15 top, x=0 left to x=15 right) */
   colorGridW: number;
@@ -410,7 +455,11 @@ export type LeafShaderStyle =
   | 'picotee_edge'
   | 'backlit_translucent'
   | 'pruinose_frost'
-  | 'iridescent_tropical';
+  | 'iridescent_tropical'
+  | 'abyssal_jelly'
+  | 'metallic_chitin'
+  | 'skeletal_veins'
+  | 'biolum_spores';
 
 export interface LeafProfilePoint {
   v: number;
@@ -428,6 +477,7 @@ export interface CustomLeafDesign {
     | 'palm_fronds'
     | 'tropical_compound'
     | 'succulent_fleshy'
+    | 'marine_algae_prehistoric_alien'
     | 'user_custom';
   description?: string;
   isBuiltin?: boolean;
@@ -455,6 +505,8 @@ export interface CustomLeafDesign {
   crossCup: number;
   twistDeg: number;
   marginWave: number;
+  /** Contorno libre de la lámina: 8–16 puntos normalizados [anchoX, largoY] (0..1). */
+  leafContourPoints?: Array<[number, number]>;
   thickness: number;
   venation: LeafVenationStyle;
   shaderStyle: LeafShaderStyle;
@@ -466,6 +518,100 @@ export interface CustomLeafDesign {
   colorVariation: number;
   glossiness: number;
   translucency: number;
+  // New Exotic / Alien 3D Geometric Modifiers
+  spiralCurl?: number;
+  spiralRadius?: number;
+  radialWings?: number;
+  pitcherHollow?: number;
+  rimLift?: number;
+  kelpMode?: LeafKelpMode | boolean;
+}
+
+export type LeafKelpMode = 'none' | 'vesicles' | 'bifurcated_y' | 'both';
+
+export type FlowerSymmetryType =
+  | 'actinomorphic'
+  | 'zygomorphic'
+  | 'tubular_trumpet'
+  | 'campanulate'
+  | 'papilionaceous'
+  | 'capitulum_composite'
+  | 'alien_jar';
+
+export type FlowerInflorescenceType =
+  | 'solitary'
+  | 'raceme_spike'
+  | 'umbel'
+  | 'corymb'
+  | 'dense_capitulum';
+
+export type FlowerPatternType =
+  | 'solid'
+  | 'base_tip_gradient'
+  | 'contrasting_veins'
+  | 'mottled_orchid'
+  | 'central_eye_throat'
+  | 'bioluminescent';
+
+export interface FlowerContourPoint {
+  x: number;
+  y: number;
+}
+
+export interface CustomFlowerDesign {
+  id: string;
+  name: string;
+  isBuiltin?: boolean;
+  createdAt?: number;
+  description?: string;
+  // 1. Corola architecture & symmetry
+  symmetry: FlowerSymmetryType;
+  petalCount: number;
+  whorlLayers: number;
+  layerScaleDecay: number;
+  layerAngleOffset: number;
+  petalOpenness: number;
+  fusionRatio: number;
+  // 2. Petal sculpt
+  petalContourPoints: FlowerContourPoint[];
+  petalLength: number;
+  petalWidth: number;
+  petalThickness: number;
+  marginRuffle: number;
+  petalArch: number;
+  petalCupping: number;
+  petalTwist: number;
+  lipPetalScale: number;
+  lipPetalDroop: number;
+  // 3. Reproductive organs
+  receptacleRadius: number;
+  receptacleHeight: number;
+  receptacleTexture: number;
+  stamenCount: number;
+  stamenLength: number;
+  stamenSpread: number;
+  antherSize: number;
+  antherColor: string;
+  pistilLength: number;
+  pistilThickness: number;
+  stigmaLobes: number;
+  // 4. Calyx / bracts / inflorescence
+  sepalCount: number;
+  sepalLength: number;
+  sepalReflex: number;
+  sepalColor: string;
+  inflorescence: FlowerInflorescenceType;
+  floretCount: number;
+  pedicelLength: number;
+  // 5. Color / pattern / shader
+  pattern: FlowerPatternType;
+  colorPetalBase: string;
+  colorPetalTip: string;
+  colorThroat: string;
+  colorStamen: string;
+  colorPistil: string;
+  translucency: number;
+  velvetRoughness: number;
 }
 
 export type BarkType =
@@ -477,6 +623,7 @@ export type BarkType =
   | 'bungeana_white_camouflage'
   | 'plated_conifer'
   | 'orange_fissure_pine'
+  | 'pinus_rugged_scales'
   | 'deep_fissured'
   | 'ancient_crag_oak'
   | 'stringybark_cedar'
@@ -504,7 +651,8 @@ export type BarkType =
   | 'scifi_biolum_veins'
   | 'volcanic_magma_crust'
   | 'armored_scale_bark'
-  | 'braided_fibrous_bark';
+  | 'braided_fibrous_bark'
+  | 'tule_ancient_cypress';
 
 export type PolygonLOD = 'low' | 'medium' | 'high' | 'ultra';
 export type ShaderQuality = 'unlit' | 'lambert' | 'pbr_standard' | 'pbr_subsurface';
@@ -525,6 +673,17 @@ export type EcosystemBaseType =
   | 'exoplanetary_crater'
   | 'clean_pedestal';
 
+export type IsolatedPartPreviewMode =
+  | 'none'
+  | 'stem'
+  | 'branches'
+  | 'canopy'
+  | 'surface'
+  | 'hanging'
+  | 'leaf'
+  | 'flower'
+  | 'basal';
+
 export interface TreeParams {
   id?: string;
   useRealTextures?: boolean;
@@ -532,6 +691,7 @@ export interface TreeParams {
   seed: number;
   engine: GrowthEngine;
   customElement?: CustomBotanicalElement;
+  isolatedPartPreview?: IsolatedPartPreviewMode;
   alienArchetype?: AlienArchetype;
   mossFungiArchetype?: MossFungiArchetype;
   aquaticArchetype?: AquaticArchetype;
@@ -553,9 +713,11 @@ export interface TreeParams {
   subdivisionDetail: number;
   // Trunk & Branch Architecture
   levels: number;
+  /** Total specimen height in meters (1 Three.js unit = 1 meter). */
   height: number;
   trunkClearHeight: number;
   crownWidthRatio: number;
+  /** Trunk base radius in meters. */
   radius: number;
   taper: number;
   flare: number;
@@ -565,6 +727,8 @@ export interface TreeParams {
   rootLength: number;
   rootThickness: number;
   rootArch: number;
+  /** Elevación / erosión radicular (0 = ras de suelo realista; 1 = arcos aéreos estilo SpeedTree con cueva basal en sombra) */
+  rootElevation?: number;
   // Branching & Tropism
   angle: number;
   decay: number;
@@ -574,21 +738,39 @@ export interface TreeParams {
   gnarl: number;
   branchCount: number;
   trunkSplitHeight: number;
+  /** Global organic chaos: natural elbows (kinks), helical twist & phototropic lift on branches (0..1) */
+  branchChaos?: number;
+  /** Global branching asymmetry: staggered angles, lengths & curvatures on secondary forks (0..1) */
+  branchAsymmetry?: number;
+  /** Global extra gnarled tertiary twigs sprouting from secondary branches (0..1) */
+  tertiaryTwigs?: number;
+  /** Global trunk/limb fluting depth & organic bark swells (0..1) */
+  trunkFlutingDepth?: number;
+  /** Lateral (X-axis) elliptical trunk width multiplier (0.5..2.5, default 1.0) without flattening branches */
+  trunkLateralWidth?: number;
+  /** Número de troncos principales saliendo de una misma base/raíz común (1..5, ej. 2 = tronco gemelo en V) */
+  multiTrunkCount?: number;
+  /** Apertura angular de los troncos múltiples desde la base común (0.15..0.95) */
+  multiTrunkSpread?: number;
   pruneRatio: number;
   // Foliage & Leaves
   foliageType: FoliageType;
+  /** Scale factor for the species-specific metric foliage template. */
   leafScale: number;
   leafDensity: number;
+  /** Dimensionless leaf width-to-length ratio. */
   leafWidthRatio: number;
   leafBend: number;
   petalOpenness?: number;
   customLeaf?: CustomLeafDesign | null;
+  customFlower?: CustomFlowerDesign | null;
   hideTrunk?: boolean;
   hideCanopy?: boolean;
   // Bark, Palette & Xenobotanical Shaders / Tonalities
   barkType: BarkType;
   barkRoughness: number;
   barkNormalRelief?: number;
+  barkAOIntensity?: number;
   foliageNormalRelief?: number;
   colorTrunk: string;
   colorLeafMain: string;
@@ -599,6 +781,8 @@ export interface TreeParams {
   emissiveIntensity?: number;
   iridescenceAmount?: number;
   patternScale?: number;
+  patternScaleX?: number;
+  patternScaleY?: number;
   patternContrast?: number;
   wetnessGloss?: number;
   hueShift?: number;
@@ -1073,6 +1257,7 @@ export interface QualitySettings {
   polygonLod: PolygonLOD;
   meshDensity: number; // Continuous slider from 0.15 (Low-Poly) to 2.20 (Max Organic Vertices)
   meshSmoothLevel?: 0 | 1 | 2; // Curved Phong subdivision smoothing passes (0 = off, 1 = 4x, 2 = 16x)
+  displayLayer?: 'all' | 'skeleton' | 'foliage'; // Instant SpeedTree-style layer visibility toggle
   shaderQuality: ShaderQuality;
   textureQuality: TextureQuality;
   viewportMode: ViewportShadingMode;
@@ -1093,6 +1278,7 @@ export interface QualitySettings {
   showDimensions: boolean;
   showScaleRef: boolean;
   autoRotate: boolean;
+  autoFrameCamera?: boolean;
 }
 
 export interface SpeciesPreset {

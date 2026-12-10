@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CustomLeafDesign, PolygonLOD } from '../types/botany';
 import {
   DEFAULT_CUSTOM_LEAF_DESIGN,
+  resolveLeafKelpMode,
   sampleLeafSideWidth,
   sampleSpecialPolarMultiplier,
 } from '../data/leafLibrary';
@@ -178,9 +179,10 @@ function createStemCylinder(
   len: number,
   rBot: number,
   rTop: number,
-  tint: THREE.Color
+  tint: THREE.Color,
+  radialSegs = 10
 ): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, len, 4, 1);
+  const geo = new THREE.CylinderGeometry(rTop, rBot, len, Math.max(5, radialSegs), 1);
   geo.translate(0, len * 0.5, 0);
   const std = finalizeLeafBufferGeo(geo);
   const count = std.attributes.position.count;
@@ -194,6 +196,362 @@ function createStemCylinder(
   return std;
 }
 
+function makeSolidTintGeo(geo: THREE.BufferGeometry, tint: THREE.Color): THREE.BufferGeometry {
+  const std = finalizeLeafBufferGeo(geo);
+  const count = std.attributes.position.count;
+  const cols = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    cols[i * 3] = tint.r;
+    cols[i * 3 + 1] = tint.g;
+    cols[i * 3 + 2] = tint.b;
+  }
+  std.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return std;
+}
+
+function buildPitcherAscidiumGeo(
+  design: CustomLeafDesign,
+  bladeLen: number,
+  rows: number,
+  cols: number,
+  pitcher: number,
+  thicknessWorld: number,
+  leafTint: THREE.Color
+): THREE.BufferGeometry {
+  const isClosedTube = pitcher >= 0.55;
+  const sectors = Math.max(18, cols * 2);
+  const urnRows = Math.max(18, rows);
+  const stride = sectors + 1;
+  const halfMaxW = bladeLen * THREE.MathUtils.clamp(design.aspectRatio || 0.56, 0.22, 1.2) * 0.5;
+  const wallT = Math.max(bladeLen * 0.02, Math.min(halfMaxW * 0.22, thicknessWorld * 0.42));
+  const arcSpan = isClosedTube
+    ? Math.PI
+    : Math.PI * THREE.MathUtils.clamp(pitcher / 0.55, 0.25, 0.99);
+  const hasSpines = design.marginStyle === 'spiny_dentate' || design.marginStyle === 'serrated';
+  const teethAmp = hasSpines ? THREE.MathUtils.clamp(design.marginDepth || 0.35, 0.1, 0.55) * halfMaxW * 0.12 : 0;
+
+  const evalUrnRadius = (v: number): number => {
+    const neckJoin = Math.max(bladeLen * 0.018, bladeLen * 0.024);
+    const belly = Math.sin(Math.pow(v, 0.68) * Math.PI) * 0.88;
+    const waist = -Math.exp(-Math.pow((v - 0.73) / 0.15, 2)) * 0.24;
+    const lipFlare = Math.pow(Math.max(0, (v - 0.85) / 0.15), 1.5) * 0.32;
+    const cone = 0.06 + 0.72 * Math.sin(Math.min(1, v * 2.2) * Math.PI * 0.5);
+    return Math.max(neckJoin, halfMaxW * 0.64 * (cone + belly + waist + lipFlare));
+  };
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const urnHeight = bladeLen * 0.88;
+
+  // 1. Outer wall
+  for (let r = 0; r <= urnRows; r++) {
+    const v = r / urnRows;
+    const baseR = evalUrnRadius(v);
+    const y = v * urnHeight;
+    for (let c = 0; c <= sectors; c++) {
+      const cu = c / sectors;
+      const u = cu * 2 - 1;
+      // Rotate closed revolution so seam sits at -Z (dorsal) while +Z faces front
+      const theta = isClosedTube ? cu * Math.PI * 2 + Math.PI : u * arcSpan;
+      const peristomeTooth =
+        v > 0.9 ? Math.cos(theta * 8) * teethAmp * ((v - 0.9) / 0.1) : 0;
+      const wingCrest =
+        hasSpines && v > 0.16 && v < 0.86
+          ? Math.exp(-Math.pow((Math.abs(Math.sin(theta)) - 0.52) / 0.12, 2)) *
+            (Math.cos(theta) > 0 ? 1 : 0) *
+            halfMaxW *
+            0.09
+          : 0;
+      const rad = baseR + peristomeTooth + wingCrest;
+      const x = Math.sin(theta) * rad;
+      const z = Math.cos(theta) * rad * 0.88;
+      positions.push(x, y, z);
+      uvs.push(cu, v);
+      const depthShade = 0.84 + 0.16 * v;
+      colors.push(
+        THREE.MathUtils.clamp(leafTint.r * depthShade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.g * depthShade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.b * depthShade, 0, 1)
+      );
+    }
+  }
+
+  for (let r = 0; r < urnRows; r++) {
+    for (let c = 0; c < sectors; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const c1 = (r + 1) * stride + c;
+      const d = c1 + 1;
+      indices.push(a, b, d, a, d, c1);
+    }
+  }
+
+  // 2. Inner hollow cavity wall (top lip stays open)
+  const innerOffset = (urnRows + 1) * stride;
+  for (let r = 0; r <= urnRows; r++) {
+    const v = r / urnRows;
+    const outerR = evalUrnRadius(v);
+    const inR = Math.max(bladeLen * 0.008, outerR - wallT * (v > 0.86 ? 1.15 : 0.95));
+    const y = Math.max(wallT * 0.9, v * urnHeight);
+    for (let c = 0; c <= sectors; c++) {
+      const cu = c / sectors;
+      const u = cu * 2 - 1;
+      const theta = isClosedTube ? cu * Math.PI * 2 + Math.PI : u * arcSpan;
+      const x = Math.sin(theta) * inR;
+      const z = Math.cos(theta) * inR * 0.88;
+      positions.push(x, y, z);
+      uvs.push(cu, v);
+      const cavShade = 0.38 + 0.5 * Math.pow(v, 1.5);
+      colors.push(
+        THREE.MathUtils.clamp(leafTint.r * cavShade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.g * cavShade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.b * cavShade, 0, 1)
+      );
+    }
+  }
+
+  for (let r = 0; r < urnRows; r++) {
+    for (let c = 0; c < sectors; c++) {
+      const a = innerOffset + r * stride + c;
+      const b = a + 1;
+      const c1 = innerOffset + (r + 1) * stride + c;
+      const d = c1 + 1;
+      indices.push(a, d, b, a, c1, d);
+    }
+  }
+
+  // Peristome annular lip at top (r = urnRows) leaving the cavity mouth OPEN
+  for (let c = 0; c < sectors; c++) {
+    const o0 = urnRows * stride + c;
+    const o1 = o0 + 1;
+    const i0 = innerOffset + urnRows * stride + c;
+    const i1 = i0 + 1;
+    indices.push(o0, o1, i1, o0, i1, i0);
+  }
+
+  // Closed bottom cap on outer neck
+  const botCenterIdx = positions.length / 3;
+  positions.push(0, 0, 0);
+  uvs.push(0.5, 0);
+  colors.push(leafTint.r * 0.72, leafTint.g * 0.72, leafTint.b * 0.72);
+  for (let c = 0; c < sectors; c++) {
+    indices.push(c + 1, c, botCenterIdx);
+  }
+
+  // Inner cavity floor cap
+  const inFloorIdx = positions.length / 3;
+  positions.push(0, wallT * 0.9, 0);
+  uvs.push(0.5, 0.05);
+  colors.push(leafTint.r * 0.32, leafTint.g * 0.32, leafTint.b * 0.32);
+  for (let c = 0; c < sectors; c++) {
+    indices.push(innerOffset + c, innerOffset + c + 1, inFloorIdx);
+  }
+
+  if (!isClosedTube) {
+    for (let r = 0; r < urnRows; r++) {
+      const oL0 = r * stride;
+      const oL1 = (r + 1) * stride;
+      const iL0 = innerOffset + oL0;
+      const iL1 = innerOffset + oL1;
+      indices.push(oL0, oL1, iL1, oL0, iL1, iL0);
+
+      const oR0 = r * stride + sectors;
+      const oR1 = (r + 1) * stride + sectors;
+      const iR0 = innerOffset + oR0;
+      const iR1 = innerOffset + oR1;
+      indices.push(oR0, iR0, iR1, oR0, iR1, oR1);
+    }
+  }
+
+  const urnGeo = new THREE.BufferGeometry();
+  urnGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  urnGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  urnGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  urnGeo.setIndex(indices);
+  urnGeo.computeVertexNormals();
+  const stdUrn = finalizeLeafBufferGeo(urnGeo);
+
+  // 3. Upper Operculum hood tilted over the mouth from dorsal peristome (-Z)
+  const parts: THREE.BufferGeometry[] = [stdUrn];
+  if (pitcher > 0.22) {
+    const rimR = evalUrnRadius(1.0);
+    const lidLen = Math.max(bladeLen * 0.24, rimR * 1.55);
+    const lidGeo = buildParametricBladeGrid(
+      6,
+      6,
+      (u, v) => {
+        const w = Math.sin(Math.pow(v, 0.72) * Math.PI) * rimR * 0.95;
+        const x = u * w;
+        const y = v * lidLen;
+        const hoodCup = -Math.sin(v * Math.PI) * lidLen * 0.14 + Math.abs(u) * lidLen * 0.08;
+        return { x, y, z: hoodCup, dome: 0.75, fade: Math.sin(v * Math.PI) };
+      },
+      Math.max(bladeLen * 0.015, wallT * 0.65),
+      leafTint
+    );
+    // Tilt +48 deg forward over the open mouth (+Z) from dorsal rim (-Z)
+    lidGeo.rotateX(THREE.MathUtils.degToRad(52));
+    lidGeo.translate(0, urnHeight * 0.98, -rimR * 0.84);
+    parts.push(lidGeo);
+  }
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return finalizeLeafBufferGeo(merged);
+}
+
+function buildPeltateBowlGeo(
+  design: CustomLeafDesign,
+  bladeLen: number,
+  rows: number,
+  cols: number,
+  rim: number,
+  thicknessWorld: number,
+  leafTint: THREE.Color
+): THREE.BufferGeometry {
+  const rings = Math.max(10, Math.round(rows * 0.75));
+  const sectors = Math.max(24, cols * 3);
+  const rad = bladeLen * 0.48 * Math.max(0.85, THREE.MathUtils.clamp(design.aspectRatio || 0.92, 0.5, 1.4));
+  const cup = THREE.MathUtils.clamp(design.crossCup ?? 0.35, -0.3, 0.9);
+  const freq = Math.max(4, Math.round(design.marginFrequency || 8));
+  const mDepth = THREE.MathUtils.clamp(design.marginDepth || 0.15, 0, 0.45);
+  const mWave = THREE.MathUtils.clamp(design.marginWave || 0, 0, 1);
+  const thick = Math.max(bladeLen * 0.014, thicknessWorld);
+  const stride = sectors + 1;
+  const knee = Math.max(0.42, 1.0 - 0.32 * rim);
+  const alphaMax = rim * (Math.PI * 0.5);
+
+  const sampleBowlPoint = (c: number, r: number): { x: number; y: number; z: number; nx: number; ny: number; nz: number } => {
+    const cu = c / sectors;
+    const v = r / rings;
+    const theta = cu * Math.PI * 2;
+    const uSigned = cu <= 0.5 ? cu * 2 : (cu - 1) * 2;
+    const side: 'left' | 'right' = uSigned < 0 ? 'left' : 'right';
+    const uPolar = 1 - Math.abs(uSigned);
+    const polarMult = sampleSpecialPolarMultiplier(design, THREE.MathUtils.clamp(uPolar, 0, 1), side);
+    const edgeRipple = 1 + Math.cos(theta * freq) * mDepth * 0.1 * v;
+    const targetR = rad * polarMult * edgeRipple;
+
+    let horizR = v * targetR;
+    let yLocal = v * v * targetR * cup * 0.08;
+    let bendAngle = 0;
+
+    if (rim > 0.02 && v > knee) {
+      const w = THREE.MathUtils.clamp((v - knee) / Math.max(0.05, 1 - knee), 0, 1);
+      bendAngle = w * alphaMax;
+      const wallLen = (1 - knee) * targetR * (0.8 + 0.45 * rim);
+      const rKnee = knee * targetR;
+      if (alphaMax > 0.03) {
+        horizR = rKnee + (wallLen * Math.sin(bendAngle)) / alphaMax;
+        yLocal += (wallLen * (1 - Math.cos(bendAngle))) / alphaMax + w * targetR * rim * 0.16;
+      } else {
+        horizR = rKnee + wallLen * w;
+      }
+      yLocal += Math.sin(theta * freq) * mWave * rad * 0.05 * w;
+    }
+
+    const sinT = Math.sin(theta);
+    const cosT = Math.cos(theta);
+    // Horizontal circular bowl in XZ plane rising vertically toward +Y
+    const x = sinT * horizR;
+    const z = cosT * horizR;
+    const y = yLocal;
+
+    // Outward top normal points +Y on flat tray center, radially inward (-sinT, cos(b), -cosT) along 90 deg wall
+    const nr = -Math.sin(bendAngle);
+    const ny = Math.cos(bendAngle);
+    return { x, y, z, nx: sinT * nr, ny, nz: cosT * nr };
+  };
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  // Top / inner bowl surface
+  for (let r = 0; r <= rings; r++) {
+    const v = r / rings;
+    for (let c = 0; c <= sectors; c++) {
+      const cu = c / sectors;
+      const pt = sampleBowlPoint(c, r);
+      positions.push(pt.x + pt.nx * thick * 0.5, pt.y + pt.ny * thick * 0.5, pt.z + pt.nz * thick * 0.5);
+      uvs.push(cu, v);
+      const shade = 0.92 + 0.08 * v;
+      colors.push(
+        THREE.MathUtils.clamp(leafTint.r * shade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.g * shade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.b * shade, 0, 1)
+      );
+    }
+  }
+
+  for (let r = 0; r < rings; r++) {
+    for (let c = 0; c < sectors; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const c1 = (r + 1) * stride + c;
+      const d = c1 + 1;
+      indices.push(a, d, b, a, c1, d);
+    }
+  }
+
+  // Bottom / outer bowl surface
+  const botOff = (rings + 1) * stride;
+  for (let r = 0; r <= rings; r++) {
+    const v = r / rings;
+    for (let c = 0; c <= sectors; c++) {
+      const cu = c / sectors;
+      const pt = sampleBowlPoint(c, r);
+      positions.push(pt.x - pt.nx * thick * 0.5, pt.y - pt.ny * thick * 0.5, pt.z - pt.nz * thick * 0.5);
+      uvs.push(cu, v);
+      const shade = 0.8;
+      colors.push(
+        THREE.MathUtils.clamp(leafTint.r * shade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.g * shade, 0, 1),
+        THREE.MathUtils.clamp(leafTint.b * shade, 0, 1)
+      );
+    }
+  }
+
+  for (let r = 0; r < rings; r++) {
+    for (let c = 0; c < sectors; c++) {
+      const a = botOff + r * stride + c;
+      const b = a + 1;
+      const c1 = botOff + (r + 1) * stride + c;
+      const d = c1 + 1;
+      indices.push(a, b, d, a, d, c1);
+    }
+  }
+
+  // Stitch outer perimeter rim wall cleanly
+  for (let c = 0; c < sectors; c++) {
+    const t0 = rings * stride + c;
+    const t1 = t0 + 1;
+    const b0 = botOff + t0;
+    const b1 = botOff + t1;
+    indices.push(t0, b0, b1, t0, b1, t1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return finalizeLeafBufferGeo(geo);
+}
+
+interface SpineSample {
+  x: number;
+  y: number;
+  z: number;
+  sinP: number;
+  cosP: number;
+  curvR: number;
+}
+
 function buildSingleBladeGeo(
   design: CustomLeafDesign,
   bladeLen: number,
@@ -203,39 +561,179 @@ function buildSingleBladeGeo(
   widthMult = 1.0,
   archOverride?: number
 ): THREE.BufferGeometry {
+  const kelp = resolveLeafKelpMode(design);
+  const effBladeLen = kelp !== 'none' ? bladeLen * 1.15 : bladeLen;
   const aspect = THREE.MathUtils.clamp((design.aspectRatio || 0.62) * widthMult, 0.10, 2.2);
-  const halfMaxW = bladeLen * aspect * 0.5;
-  const asymShift = THREE.MathUtils.clamp(design.asymmetry || 0, -0.5, 0.5) * bladeLen * 0.25;
+  const halfMaxW = effBladeLen * aspect * 0.5;
+  const asymShift = THREE.MathUtils.clamp(design.asymmetry || 0, -0.5, 0.5) * effBladeLen * 0.25;
   const arch = THREE.MathUtils.clamp(archOverride ?? design.archBend ?? 0.28, -0.85, 1.5);
   const cup = THREE.MathUtils.clamp(design.crossCup ?? 0.2, -0.65, 1.0);
   const twistRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(design.twistDeg ?? 0, -65, 65));
-  const waveAmp = THREE.MathUtils.clamp(design.marginWave ?? 0, 0, 1.0) * bladeLen * 0.085;
+  const waveAmp = THREE.MathUtils.clamp(design.marginWave ?? 0, 0, 1.0) * effBladeLen * 0.085;
   const thicknessNorm = THREE.MathUtils.clamp(design.thickness ?? 0, 0, 1.0);
-  const thicknessWorld = thicknessNorm > 0.025 ? bladeLen * (0.04 + thicknessNorm * 0.24) : 0;
+  const thicknessWorld = thicknessNorm > 0.025 ? effBladeLen * (0.04 + thicknessNorm * 0.22) : 0;
 
-  // Helper applying 3D cup, longitudinal arch, twist & margin wave uniformly to any blade point
+  const spiral = THREE.MathUtils.clamp(design.spiralCurl ?? 0, 0, 1);
+  const pitcher = THREE.MathUtils.clamp(design.pitcherHollow ?? 0, 0, 1);
+  const rim = THREE.MathUtils.clamp(design.rimLift ?? 0, 0, 1);
+  const wings = Math.max(1, Math.min(6, Math.round(design.radialWings || 1)));
+  const cols = Math.max(2, halfCols * 2);
+
+  if (pitcher > 0.12 && !design.isPalmateStar && !design.isFanNotched && !design.isPeltateRound) {
+    return buildPitcherAscidiumGeo(design, effBladeLen, rows, cols, pitcher, thicknessWorld, leafTint);
+  }
+
+  if (design.isPeltateRound) {
+    return buildPeltateBowlGeo(design, effBladeLen, rows, cols, rim, thicknessWorld, leafTint);
+  }
+
+  // Precompute 3D spiral crosier spine with progressive lateral helix shift so coils never self-intersect
+  const SPINE_STEPS = 48;
+  const spineTable: SpineSample[] = [];
+  if (spiral > 0.01) {
+    let sy = 0;
+    let sz = 0;
+    const evalPitch = (t: number) =>
+      Math.pow(t, 1.25) * arch * 0.62 + Math.pow(t, 1.45) * spiral * Math.PI * 2.65;
+    spineTable.push({ x: 0, y: 0, z: 0, sinP: 0, cosP: 1, curvR: effBladeLen });
+    for (let s = 1; s <= SPINE_STEPS; s++) {
+      const tPrev = (s - 1) / SPINE_STEPS;
+      const tEnd = s / SPINE_STEPS;
+      const tMid = (tPrev + tEnd) * 0.5;
+      const pMid = evalPitch(tMid);
+      const dPitch = Math.max(0.01, Math.abs(evalPitch(tEnd) - evalPitch(tPrev)));
+      const ds = (effBladeLen / SPINE_STEPS) * (1 - 0.30 * spiral * tMid);
+      sy += Math.cos(pMid) * ds;
+      sz += -Math.sin(pMid) * ds;
+      const sx = spiral * effBladeLen * 0.095 * Math.pow(tEnd, 1.45);
+      const pEnd = evalPitch(tEnd);
+      const curvR = Math.max(effBladeLen * 0.03, ds / dPitch);
+      spineTable.push({ x: sx, y: sy, z: sz, sinP: Math.sin(pEnd), cosP: Math.cos(pEnd), curvR });
+    }
+  }
+
+  const sampleSpine = (vRaw: number): SpineSample => {
+    if (spiral <= 0.01) {
+      return {
+        x: 0,
+        y: vRaw * effBladeLen,
+        z: -Math.pow(vRaw, 1.72) * effBladeLen * arch * 0.44,
+        sinP: 0,
+        cosP: 1,
+        curvR: effBladeLen * 2,
+      };
+    }
+    const f = THREE.MathUtils.clamp(vRaw, 0, 1) * SPINE_STEPS;
+    const i0 = Math.floor(f);
+    const i1 = Math.min(SPINE_STEPS, i0 + 1);
+    const ft = f - i0;
+    const a = spineTable[i0];
+    const b = spineTable[i1];
+    return {
+      x: THREE.MathUtils.lerp(a.x, b.x, ft),
+      y: THREE.MathUtils.lerp(a.y, b.y, ft),
+      z: THREE.MathUtils.lerp(a.z, b.z, ft),
+      sinP: THREE.MathUtils.lerp(a.sinP, b.sinP, ft),
+      cosP: THREE.MathUtils.lerp(a.cosP, b.cosP, ft),
+      curvR: THREE.MathUtils.lerp(a.curvR, b.curvR, ft),
+    };
+  };
+
+  // Multi-Wing 3D blades welded coaxially along the curved/spiral spine tangent with anti-inversion clamp
+  if (wings > 1 && !design.isPalmateStar && !design.isFanNotched) {
+    const wingParts: THREE.BufferGeometry[] = [];
+    const wingCols = Math.max(2, halfCols);
+    for (let w = 0; w < wings; w++) {
+      const phiBase = (w / wings) * Math.PI * 2;
+      const side: 'left' | 'right' = w % 2 === 0 ? 'right' : 'left';
+      const wGeo = buildParametricBladeGrid(
+        wingCols,
+        rows,
+        (uSigned, v) => {
+          const u = (uSigned + 1) * 0.5;
+          const sp = sampleSpine(v);
+          const wNorm = sampleLeafSideWidth(design, v, side);
+          const wTaper = spiral > 0.02 ? 1 - 0.62 * spiral * Math.pow(v, 0.85) : 1;
+          const maxSafeSpan = spiral > 0.02 ? sp.curvR * 0.66 : halfMaxW * 2;
+          const span = u * Math.min(wNorm * halfMaxW * wTaper, maxSafeSpan);
+          const fade = Math.sin(v * Math.PI);
+          const phi = phiBase + twistRad * v;
+          const waveN =
+            Math.sin(v * Math.PI * Math.max(3, Math.min(8, design.marginFrequency || 5))) *
+              Math.pow(u, 1.5) *
+              waveAmp *
+              fade *
+              (1 - spiral * 0.5) +
+            (kelp !== 'none' ? Math.sin(v * Math.PI * 4.5) * effBladeLen * 0.055 * u : 0);
+          const localX = Math.cos(phi) * span - Math.sin(phi) * waveN;
+          const localN = Math.sin(phi) * span + Math.cos(phi) * waveN;
+          const dome =
+            Math.max(0.18, Math.sqrt(Math.max(0, 1 - u * u))) *
+            Math.max(0.22, Math.sin(v * Math.PI * 0.92 + 0.14));
+          return {
+            x: sp.x + localX,
+            y: sp.y + localN * sp.sinP,
+            z: sp.z + localN * sp.cosP,
+            dome,
+            fade,
+          };
+        },
+        thicknessWorld,
+        leafTint
+      );
+      wingParts.push(wGeo);
+    }
+    const mergedW = mergeGeometries(wingParts, false);
+    wingParts.forEach((p) => p.dispose());
+    return finalizeLeafBufferGeo(mergedW);
+  }
+
+  // Helper applying 3D cup, spiral/arch spine, rim lift, twist & smooth marine wave uniformly
   const deform3D = (x0: number, y0: number, u: number, v: number): BladeSamplePoint => {
     const absU = Math.abs(u);
     const fade = Math.sin(Math.min(1, Math.max(0, v)) * Math.PI);
-    const foldZ = Math.abs(x0) * cup * 0.45 + (absU * absU) * halfMaxW * cup * 0.22;
-    const archZ = -Math.pow(v, 1.72) * bladeLen * arch * 0.48;
-    const waveZ = Math.sin(v * Math.PI * Math.max(4, design.marginFrequency || 6) * 1.4) * Math.pow(absU, 1.6) * waveAmp * fade;
-    const baseZ = foldZ + archZ + waveZ;
+    const sp = sampleSpine(v);
+    const wTaper = spiral > 0.02 ? 1 - 0.58 * spiral * Math.pow(v, 0.85) : 1;
+    let curX = x0 * wTaper + (kelp !== 'none' ? Math.sin(v * Math.PI * 2.0) * effBladeLen * 0.055 * Math.sin(v * Math.PI) : 0);
+    if (spiral > 0.05) {
+      curX = THREE.MathUtils.clamp(curX, -sp.curvR * 0.68, sp.curvR * 0.68);
+    }
 
-    // Axial twist around the midrib
+    const foldZ = Math.abs(curX) * cup * 0.45 + absU * absU * halfMaxW * cup * 0.22;
+    let waveZ =
+      Math.sin(v * Math.PI * Math.max(4, design.marginFrequency || 6) * 1.2) *
+      Math.pow(absU, 1.55) *
+      waveAmp *
+      fade *
+      (1 - spiral * 0.45);
+
+    if (kelp !== 'none') {
+      waveZ += Math.sin(v * Math.PI * 4.5) * effBladeLen * 0.075 * Math.pow(absU, 1.3) * (0.25 + 0.75 * fade);
+    }
+
+    let rimZ = 0;
+    if (rim > 0.01) {
+      const edgeMetric = THREE.MathUtils.clamp(Math.max(absU, Math.abs(v - 0.5) * 1.85), 0, 1);
+      rimZ = Math.pow(edgeMetric, 2.6) * rim * effBladeLen * 0.32;
+    }
+
+    const normalOff = foldZ + waveZ + rimZ;
     const tw = twistRad * v;
     const cosT = Math.cos(tw);
     const sinT = Math.sin(tw);
-    const rx = x0 * cosT - baseZ * sinT;
-    const rz = x0 * sinT + baseZ * cosT;
+    const rx = curX * cosT - normalOff * sinT;
+    const rn = curX * sinT + normalOff * cosT;
+    const clampedRn = spiral > 0.05 ? THREE.MathUtils.clamp(rn, -sp.curvR * 0.68, sp.curvR * 0.68) : rn;
 
-    // Cross dome envelope (tapers cleanly to 0 along edges, base & tip)
+    const finalY = spiral > 0.01 ? sp.y + clampedRn * sp.sinP : y0 + clampedRn * 0.05;
+    const finalZ = sp.z + clampedRn * sp.cosP;
+
     const crossProfile = Math.max(0.18, Math.sqrt(Math.max(0, 1 - absU * absU)));
     const longProfile = Math.max(0.22, Math.sin(v * Math.PI * 0.92 + 0.14));
     return {
-      x: rx,
-      y: y0,
-      z: rz,
+      x: sp.x + rx,
+      y: finalY,
+      z: finalZ,
       dome: crossProfile * longProfile,
       fade,
     };
@@ -252,7 +750,7 @@ function buildSingleBladeGeo(
       const side: 'left' | 'right' = norm < 0 ? 'left' : 'right';
       const uTip = 1.0 - Math.abs(norm) * 1.85;
       const polarMult = sampleSpecialPolarMultiplier(design, Math.max(0.15, Math.min(1.0, uTip)), side);
-      const lobeLen = bladeLen * (1.0 - Math.abs(norm) * 0.56) * polarMult;
+      const lobeLen = effBladeLen * (1.0 - Math.abs(norm) * 0.56) * polarMult;
       const lobeW = lobeLen * 0.26;
       const lGeo = buildParametricBladeGrid(
         subCols,
@@ -275,8 +773,6 @@ function buildSingleBladeGeo(
     return finalizeLeafBufferGeo(merged);
   }
 
-  const cols = Math.max(2, halfCols * 2);
-
   if (design.isFanNotched) {
     return buildParametricBladeGrid(
       cols,
@@ -287,31 +783,9 @@ function buildSingleBladeGeo(
         const uSide = 1.0 - Math.abs(u);
         const polarMult = sampleSpecialPolarMultiplier(design, uSide, side);
         const notch = 1 - Math.exp(-Math.pow(u * 3.8, 2)) * 0.25;
-        const r = (0.08 + 0.92 * v) * bladeLen * notch * (1 + (polarMult - 1) * v);
+        const r = (0.08 + 0.92 * v) * effBladeLen * notch * (1 + (polarMult - 1) * v);
         const x0 = Math.sin(ang) * r * Math.max(0.75, aspect) * 0.82;
         const y0 = Math.cos(ang) * r;
-        return deform3D(x0, y0, u, v);
-      },
-      thicknessWorld,
-      leafTint
-    );
-  }
-
-  if (design.isPeltateRound) {
-    const rad = bladeLen * 0.46;
-    return buildParametricBladeGrid(
-      cols,
-      rows,
-      (u, v) => {
-        const side: 'left' | 'right' = u < 0 ? 'left' : 'right';
-        const polarMult = sampleSpecialPolarMultiplier(design, v, side);
-        const halfW =
-          Math.max(0.02, Math.sin(Math.max(0.03, v * 0.96 + 0.02) * Math.PI)) *
-          rad *
-          Math.max(0.85, aspect) *
-          polarMult;
-        const x0 = u * halfW + Math.sin(v * Math.PI) * asymShift * 0.5;
-        const y0 = (v - 0.38) * bladeLen * 0.92;
         return deform3D(x0, y0, u, v);
       },
       thicknessWorld,
@@ -326,8 +800,8 @@ function buildSingleBladeGeo(
       const side = u < 0 ? 'left' : 'right';
       const wNorm = sampleLeafSideWidth(design, v, side);
       const midX = Math.sin(v * Math.PI) * asymShift;
-      const x0 = midX + u * wNorm * halfMaxW;
-      const y0 = v * bladeLen;
+      const x0 = midX + u * wNorm * halfMaxW * (1 - 0.14 * spiral * v);
+      const y0 = v * effBladeLen;
       return deform3D(x0, y0, u, v);
     },
     thicknessWorld,
@@ -348,10 +822,49 @@ export function buildCustomLeafGeometry(
   archOverride?: number
 ): THREE.BufferGeometry {
   const design = designInput || DEFAULT_CUSTOM_LEAF_DESIGN;
-  const rows = lod === 'low' ? 3 : lod === 'medium' ? 5 : 6;
-  const halfCols = lod === 'low' ? 1 : 2;
+  const kelp = resolveLeafKelpMode(design);
+  const spiral = THREE.MathUtils.clamp(design.spiralCurl ?? 0, 0, 1);
+  const pitcher = THREE.MathUtils.clamp(design.pitcherHollow ?? 0, 0, 1);
+  const rim = THREE.MathUtils.clamp(design.rimLift ?? 0, 0, 1);
+  const hasComplexMod =
+    spiral > 0.04 || pitcher > 0.04 || rim > 0.04 || kelp !== 'none';
 
-  // Per-leaf subtle natural luminance/tint jitter around white so albedo `map` shows true colors
+  const rows =
+    spiral > 0.08 || kelp !== 'none'
+      ? lod === 'low'
+        ? 14
+        : lod === 'medium'
+        ? 22
+        : lod === 'high'
+        ? 30
+        : 40
+      : hasComplexMod
+      ? lod === 'low'
+        ? 12
+        : lod === 'medium'
+        ? 18
+        : 24
+      : lod === 'low'
+      ? 3
+      : lod === 'medium'
+      ? 5
+      : 6;
+  const halfCols =
+    pitcher > 0.04 || rim > 0.04
+      ? lod === 'low'
+        ? 4
+        : lod === 'medium'
+        ? 7
+        : 9
+      : hasComplexMod
+      ? lod === 'low'
+        ? 2
+        : 4
+      : lod === 'low'
+      ? 1
+      : 2;
+  const stemSegs = lod === 'low' ? 5 : lod === 'medium' ? 6 : 10;
+
   const jitter = Math.max(0, Math.min(0.6, design.colorVariation ?? 0.16));
   const tint = new THREE.Color(1, 1, 1);
   if (jitter > 0.005) {
@@ -372,7 +885,8 @@ export function buildCustomLeafGeometry(
         petioleLen,
         Math.max(0.003, length * 0.022),
         Math.max(0.002, length * 0.015),
-        tint
+        tint,
+        stemSegs
       )
     );
   }
@@ -380,6 +894,11 @@ export function buildCustomLeafGeometry(
   const attachRad = THREE.MathUtils.degToRad(
     THREE.MathUtils.clamp(design.attachAngleDeg ?? 28, -45, 85) - 25
   );
+  const isSculptedVertical =
+    pitcher > 0.12 || Boolean(design.isPeltateRound) || spiral > 0.12 || kelp !== 'none';
+  const effectiveAttachRad = isSculptedVertical
+    ? THREE.MathUtils.clamp(attachRad * 0.2, -0.18, 0.22)
+    : attachRad * 0.55;
 
   if (design.isNeedleSpray) {
     const count = Math.max(6, Math.min(12, Math.round(design.lobeCount || 9)));
@@ -390,10 +909,10 @@ export function buildCustomLeafGeometry(
         twigLen,
         Math.max(0.004, length * 0.025),
         Math.max(0.003, length * 0.015),
-        twigTint
+        twigTint,
+        stemSegs
       )
     );
-    // Ultra-lightweight 2-triangle tapered needle spike (8x fewer triangles than grid blade)
     const needleLen = length * 0.85;
     const hw = Math.max(0.0035, needleLen * THREE.MathUtils.clamp((design.aspectRatio || 0.08) * 0.32, 0.018, 0.055));
     const archZ = -needleLen * THREE.MathUtils.clamp(design.archBend ?? 0.16, -0.4, 0.6) * 0.18;
@@ -443,7 +962,7 @@ export function buildCustomLeafGeometry(
       design.compoundMode === 'trifoliate'
         ? 3
         : Math.max(5, Math.min(11, Math.round(design.lobeCount || 5)));
-    const leafRows = Math.max(2, Math.min(3, rows - 2));
+    const leafRows = Math.max(2, Math.min(4, rows - 1));
     const leafHalfCols = 1;
     const baseLeaflet = buildSingleBladeGeo(
       design,
@@ -471,62 +990,91 @@ export function buildCustomLeafGeometry(
       ? Math.max(8, Math.min(20, Math.round(design.leafletPairs || 12)))
       : Math.max(2, Math.min(14, Math.round(design.leafletPairs || 4)));
     const rachisLen = length * 0.96;
-    const rachisSegs = isPalmFrond ? (lod === 'low' ? 6 : 8) : 5;
+    const rachisSegs =
+      spiral > 0.04 ? (lod === 'low' ? 12 : 24) : isPalmFrond ? (lod === 'low' ? 6 : 8) : 5;
     const segLen = rachisLen / rachisSegs;
     const effectiveArch = THREE.MathUtils.clamp(archOverride ?? design.archBend ?? 0.35, -0.4, 1.85);
-    const totalRachisBend = effectiveArch * (isPalmFrond ? 1.45 : 0.65);
+    const totalRachisBend = effectiveArch * (isPalmFrond ? 1.45 : 0.52);
 
     const segMats: THREE.Matrix4[] = [];
     const rMat = new THREE.Matrix4();
-    const rBase = isPalmFrond ? Math.max(0.006, length * 0.015) : Math.max(0.003, length * 0.018);
+    const rBase = isPalmFrond ? Math.max(0.006, length * 0.015) : Math.max(0.003, length * 0.016);
 
     for (let s = 0; s < rachisSegs; s++) {
       segMats.push(rMat.clone());
       const st = s / rachisSegs;
       const stNext = (s + 1) / rachisSegs;
+      const stepScale = spiral > 0.04 ? 1 - 0.34 * spiral * st : 1.0;
+      const curSegLen = segLen * stepScale;
       const segGeo = createStemCylinder(
-        segLen * 1.03,
+        curSegLen * 1.04,
         Math.max(0.002, rBase * (1 - st * 0.78)),
         Math.max(0.0015, rBase * (1 - stNext * 0.78)),
-        tint
+        tint,
+        stemSegs
       );
       segGeo.applyMatrix4(rMat);
       parts.push(segGeo);
-      rMat.multiply(new THREE.Matrix4().makeTranslation(0, segLen, 0));
+      const helixShiftX = spiral > 0.04 ? spiral * curSegLen * 0.095 * st : 0;
+      rMat.multiply(new THREE.Matrix4().makeTranslation(helixShiftX, curSegLen, 0));
+      const spiralDelta =
+        spiral > 0.04
+          ? ((spiral * Math.PI * 2.55) / rachisSegs) * Math.pow(st, 1.45) * 2.15
+          : 0;
       rMat.multiply(
-        new THREE.Matrix4().makeRotationX((totalRachisBend / rachisSegs) * (0.65 + st * 0.7))
+        new THREE.Matrix4().makeRotationX(
+          (totalRachisBend / rachisSegs) * (0.65 + st * 0.7) + spiralDelta
+        )
       );
     }
 
-    const leafRows = pairs >= 8 ? 2 : 3;
+    const leafRows = spiral > 0.04 ? (lod === 'low' ? 3 : 6) : pairs >= 8 ? 2 : 3;
     const leafHalfCols = 1;
-    const leafletScaleLen = length * (isPalmFrond ? 0.31 : pairs >= 8 ? 0.42 : 0.34);
+    const leafletScaleLen =
+      spiral > 0.04
+        ? length * 0.24
+        : length * (isPalmFrond ? 0.31 : pairs >= 8 ? 0.42 : 0.34);
+    const leafNoSpiralDesign =
+      spiral > 0.04 ? { ...design, spiralCurl: 0, archBend: 0.35 } : design;
     const baseLeaflet = buildSingleBladeGeo(
-      design,
+      leafNoSpiralDesign,
       leafletScaleLen,
       leafRows,
       leafHalfCols,
       tint,
       widthMult,
-      isPalmFrond ? 0.42 : archOverride
+      isPalmFrond ? 0.42 : spiral > 0.04 ? 0.35 : archOverride
     );
     const petioleRatio = THREE.MathUtils.clamp(petioleLen / Math.max(0.01, rachisLen), 0.08, 0.38);
 
     for (let p = 0; p < pairs; p++) {
-      const tP = petioleRatio + ((p + 0.5) / pairs) * (0.97 - petioleRatio);
+      const tP = petioleRatio + ((p + 0.5) / pairs) * (0.94 - petioleRatio);
       const sFloat = Math.min(rachisSegs - 1e-4, Math.max(0, tP * rachisSegs));
       const sIdx = Math.floor(sFloat);
       const localFrac = sFloat - sIdx;
       const anchorMat = segMats[sIdx]
         .clone()
-        .multiply(new THREE.Matrix4().makeTranslation(0, localFrac * segLen, 0));
+        .multiply(
+          new THREE.Matrix4().makeTranslation(
+            0,
+            localFrac * segLen * (spiral > 0.04 ? 1 - 0.34 * spiral * (sIdx / rachisSegs) : 1),
+            0
+          )
+        );
 
       const envNorm = Math.max(0.05, Math.min(1, (tP - petioleRatio) / Math.max(0.1, 1 - petioleRatio)));
+      const spiralPinnaShrink =
+        spiral > 0.04 ? Math.max(0.16, 1 - 0.78 * spiral * Math.pow(envNorm, 1.15)) : 1;
       const env =
-        pairs >= 8
+        (pairs >= 8
           ? Math.max(0.24, Math.sin(Math.pow(envNorm, 0.74) * Math.PI * 0.9 + 0.1))
-          : 1.05 - (p / Math.max(1, pairs)) * 0.25;
-      const zTilt = pairs >= 8 ? 1.18 - envNorm * 0.48 : 1.12;
+          : 1.05 - (p / Math.max(1, pairs)) * 0.25) * spiralPinnaShrink;
+      const zTilt =
+        spiral > 0.04
+          ? 0.95 - envNorm * 0.35 * spiral
+          : pairs >= 8
+          ? 1.18 - envNorm * 0.48
+          : 1.12;
       for (const dir of [-1, 1]) {
         const lg = baseLeaflet.clone();
         lg.scale(env, env, env);
@@ -534,7 +1082,11 @@ export function buildCustomLeafGeometry(
         lm.multiply(new THREE.Matrix4().makeRotationZ(dir * zTilt));
         lm.multiply(
           new THREE.Matrix4().makeRotationX(
-            isPalmFrond ? 0.55 + envNorm * 0.42 : attachRad * 0.4 + dir * 0.06
+            isPalmFrond
+              ? 0.55 + envNorm * 0.42
+              : spiral > 0.04
+              ? 0.22 + dir * 0.04
+              : attachRad * 0.4 + dir * 0.06
           )
         );
         lg.applyMatrix4(lm);
@@ -542,27 +1094,102 @@ export function buildCustomLeafGeometry(
       }
     }
     const term = baseLeaflet.clone();
-    term.scale(0.68, 0.68, 0.68);
+    const termScale = spiral > 0.04 ? 0.28 : 0.68;
+    term.scale(termScale, termScale, termScale);
     term.applyMatrix4(
-      segMats[rachisSegs - 1].clone().multiply(new THREE.Matrix4().makeTranslation(0, segLen * 0.88, 0))
+      segMats[rachisSegs - 1]
+        .clone()
+        .multiply(new THREE.Matrix4().makeTranslation(0, segLen * 0.7, 0))
     );
     parts.push(term);
     baseLeaflet.dispose();
   } else {
-    const bladeLen = Math.max(length * 0.55, length - petioleLen * 0.5);
-    const blade = buildSingleBladeGeo(design, bladeLen, rows, halfCols, tint, widthMult, archOverride);
-    if (Math.abs(attachRad) > 0.01) {
-      blade.rotateX(attachRad * 0.55);
+    if (kelp === 'bifurcated_y' || kelp === 'both') {
+      // Smooth dichotomous Y-branching marine kelp thallus welded end-to-end along real curved tips
+      const baseLen = length * 0.34;
+      const midLen = length * 0.36;
+      const tipLen = length * 0.32;
+      const kelpRows = Math.max(10, Math.round(rows * 0.6));
+      const archEff = THREE.MathUtils.clamp(archOverride ?? design.archBend ?? 0.34, -0.5, 1.0);
+
+      const baseStrap = buildSingleBladeGeo(design, baseLen, kelpRows, halfCols, tint, widthMult * 1.1, archEff * 0.6);
+      const baseAnchorY = petioleLen > 0.004 ? petioleLen * 0.95 : 0;
+      if (baseAnchorY > 0) baseStrap.translate(0, baseAnchorY, 0);
+      parts.push(baseStrap);
+
+      const baseEndZ = -Math.pow(0.95, 1.72) * baseLen * 1.15 * archEff * 0.6 * 0.44;
+      const yFork1 = baseAnchorY + baseLen * 1.15 * 0.95;
+
+      for (const s1 of [-1, 1]) {
+        const yaw1 = s1 * 0.38;
+        const midStrap = buildSingleBladeGeo(design, midLen, kelpRows, halfCols, tint, widthMult * 0.78, archEff * 0.55);
+        const m1 = new THREE.Matrix4()
+          .makeTranslation(0, yFork1, baseEndZ)
+          .multiply(new THREE.Matrix4().makeRotationZ(-yaw1))
+          .multiply(new THREE.Matrix4().makeRotationY(s1 * 0.2));
+        midStrap.applyMatrix4(m1);
+        parts.push(midStrap);
+
+        const midLocalEndZ = -Math.pow(0.95, 1.72) * midLen * 1.15 * archEff * 0.55 * 0.44;
+        const midEndPt = new THREE.Vector3(0, midLen * 1.15 * 0.95, midLocalEndZ).applyMatrix4(m1);
+
+        for (const s2 of [-1, 1]) {
+          const yaw2 = yaw1 + s2 * 0.34;
+          const tipStrap = buildSingleBladeGeo(design, tipLen, kelpRows, halfCols, tint, widthMult * 0.55, archEff * 0.5);
+          const m2 = new THREE.Matrix4()
+            .makeTranslation(midEndPt.x, midEndPt.y, midEndPt.z)
+            .multiply(new THREE.Matrix4().makeRotationZ(-yaw2))
+            .multiply(new THREE.Matrix4().makeRotationY((s1 + s2) * 0.16));
+          tipStrap.applyMatrix4(m2);
+          parts.push(tipStrap);
+        }
+      }
+    } else {
+      const bladeLen = Math.max(length * 0.55, length - petioleLen * 0.5);
+      const blade = buildSingleBladeGeo(design, bladeLen, rows, halfCols, tint, widthMult, archOverride);
+      if (Math.abs(effectiveAttachRad) > 0.01) {
+        blade.rotateX(effectiveAttachRad);
+      }
+      if (petioleLen > 0.004) {
+        blade.translate(0, petioleLen * 0.95, 0);
+      }
+      parts.push(blade);
     }
-    if (petioleLen > 0.004) {
-      blade.translate(0, petioleLen * 0.86, 0);
+
+    if (kelp === 'vesicles' || kelp === 'both') {
+      const bRad = Math.max(0.012, length * 0.062);
+      const bladder = new THREE.SphereGeometry(bRad, 12, 10);
+      bladder.scale(0.92, 1.48, 0.92);
+      bladder.translate(0, Math.max(bRad * 0.85, petioleLen * 0.92), 0);
+      parts.push(makeSolidTintGeo(bladder, new THREE.Color(design.colorEdge || '#38bdf8')));
     }
-    parts.push(blade);
   }
 
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
-  return finalizeLeafBufferGeo(merged);
+  const finalGeo = finalizeLeafBufferGeo(merged);
+
+  // Pivot & oversize bounding-box guard anchored cleanly on ground (y >= 0)
+  finalGeo.computeBoundingBox();
+  const bb = finalGeo.boundingBox;
+  if (bb) {
+    if (bb.min.y < -0.005) {
+      finalGeo.translate(0, -bb.min.y, 0);
+      finalGeo.computeBoundingBox();
+    }
+    const bb2 = finalGeo.boundingBox!;
+    const maxSpan = Math.max(
+      bb2.max.y - bb2.min.y,
+      (bb2.max.x - bb2.min.x) * 0.85,
+      (bb2.max.z - bb2.min.z) * 0.85
+    );
+    const maxAllowed = length * 1.18;
+    if (maxSpan > maxAllowed && maxSpan > 1e-4) {
+      const s = maxAllowed / maxSpan;
+      finalGeo.scale(s, s, s);
+    }
+  }
+  return finalGeo;
 }
 
 /**
@@ -897,6 +1524,36 @@ export function getCustomLeafTextures(
           normX += (dgx - ci - jx) * 2.2;
           normY += (dgy - cj - jy) * 2.2;
         }
+      } else if (shader === 'abyssal_jelly') {
+        const edgeGlow = THREE.MathUtils.smoothstep(distMid, 0.55, 0.96);
+        col = lerp3(col, cVein, Math.min(1, veinStrength * 0.95 + edgeGlow * 0.35));
+        rough = 0.08;
+      } else if (shader === 'metallic_chitin') {
+        const ridge = veinStrength * 0.72 + THREE.MathUtils.smoothstep(distMid, 0.65, 0.95) * 0.28;
+        col = lerp3(col, cVar, ridge * 0.45);
+        col = lerp3(col, cVein, veinStrength * 0.5);
+        rough = 0.14;
+      } else if (shader === 'skeletal_veins') {
+        const membraneFade = 1 - Math.min(0.85, veinStrength * 1.1);
+        col = lerp3(col, [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35], membraneFade * 0.65);
+        col = lerp3(col, cVein, Math.min(1, veinStrength * 1.25));
+        rough = 0.52;
+      } else if (shader === 'biolum_spores') {
+        const gx = u * 7.0;
+        const gy = v * 9.0;
+        const ci = Math.floor(gx);
+        const cj = Math.floor(gy);
+        const jx = (hash2D(ci + 3, cj + 17) - 0.5) * 0.4 + 0.5;
+        const jy = (hash2D(ci + 11, cj + 5) - 0.5) * 0.4 + 0.5;
+        const sDist = Math.hypot(gx - ci - jx, gy - cj - jy);
+        const nearEdge = distMid > 0.42 || v > 0.62;
+        if (nearEdge && sDist < 0.24 && hash2D(ci + 19, cj + 23) > 0.42) {
+          const glow = THREE.MathUtils.clamp(1 - sDist / 0.24, 0, 1);
+          col = lerp3(col, cVar, Math.pow(glow, 0.4));
+        } else {
+          col = lerp3(col, cVein, veinStrength * 0.5);
+        }
+        rough = 0.24;
       } else {
         col = lerp3(col, cVein, veinStrength * 0.34);
       }
@@ -964,29 +1621,37 @@ export function applyCustomLeafMaterialProps(
         ? 0.88
         : shader === 'pruinose_frost'
         ? 0.72
+        : shader === 'metallic_chitin'
+        ? 0.16
+        : shader === 'abyssal_jelly'
+        ? 0.1
         : 0.68 - gloss * 0.56,
-      0.08,
+      0.06,
       0.94
     );
-    const baseLeafNormal = (shader === 'velvet_rugose' ? 0.9 : 0.55) * Math.max(0, reliefMult);
+    mat.metalness = shader === 'metallic_chitin' ? 0.52 : 0.0;
+    const baseLeafNormal = (shader === 'velvet_rugose' || shader === 'skeletal_veins' ? 0.92 : 0.55) * Math.max(0, reliefMult);
     mat.normalScale.set(baseLeafNormal, baseLeafNormal);
   }
 
   if (mat instanceof THREE.MeshPhysicalMaterial) {
     mat.clearcoat =
-      shader === 'glossy_waxy' || shader === 'dewy_droplets'
-        ? Math.max(0.75, gloss)
+      shader === 'glossy_waxy' || shader === 'dewy_droplets' || shader === 'abyssal_jelly' || shader === 'metallic_chitin'
+        ? Math.max(0.82, gloss)
         : gloss > 0.45
         ? gloss * 0.6
         : 0;
-    mat.clearcoatRoughness = shader === 'dewy_droplets' ? 0.08 : 0.16;
+    mat.clearcoatRoughness = shader === 'dewy_droplets' || shader === 'abyssal_jelly' ? 0.06 : 0.16;
     mat.sheen = shader === 'velvet_rugose' || shader === 'pruinose_frost' ? 0.85 : 0.28;
     mat.sheenColor = new THREE.Color(design.colorVein || design.colorTip || '#bbf7d0');
-    mat.iridescence = shader === 'iridescent_tropical' ? 0.9 : 0.0;
-    mat.iridescenceIOR = 1.42;
+    mat.iridescence =
+      shader === 'iridescent_tropical' || shader === 'metallic_chitin' ? 0.94 : shader === 'abyssal_jelly' ? 0.45 : 0.0;
+    mat.iridescenceIOR = shader === 'metallic_chitin' ? 1.65 : 1.42;
     const effTrans =
-      shader === 'backlit_translucent'
-        ? Math.max(0.55, trans)
+      shader === 'backlit_translucent' || shader === 'abyssal_jelly'
+        ? Math.max(0.58, trans)
+        : shader === 'skeletal_veins'
+        ? Math.max(0.45, trans)
         : trans > 0.25
         ? trans * 0.65
         : 0;
