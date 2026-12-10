@@ -5,6 +5,12 @@ import {
   SliderControl,
 } from './shared';
 import type { StudioState } from '../../hooks/useStudioState';
+import {
+  BOTANICAL_DIMENSIONS_M,
+  CENTIMETERS_PER_METER,
+  getMetricLeafLengthM,
+  getMetricLeafScale,
+} from '../../utils/metricUnits';
 
 export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
   const {
@@ -30,6 +36,37 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                     const isPalm = params.engine === 'palm';
                     const isCactus = params.engine === 'cactus';
                     const isConifer = params.engine === 'monopodial';
+                    const foliarScaleBaseM = isPalm
+                      ? BOTANICAL_DIMENSIONS_M.palmFrondLength
+                      : isConifer
+                      ? BOTANICAL_DIMENSIONS_M.coniferShootLength
+                      : BOTANICAL_DIMENSIONS_M.broadLeafLength;
+                    const foliarScale = isPalm || isConifer
+                      ? params.leafScale
+                      : getMetricLeafScale(params.leafScale, params.height);
+                    const leafLengthM = isPalm || isConifer
+                      ? params.leafScale * foliarScaleBaseM
+                      : getMetricLeafLengthM(params.leafScale, params.height);
+                    const leafWidthM = Math.max(
+                      BOTANICAL_DIMENSIONS_M.minLeafWidth,
+                      Math.min(leafLengthM, leafLengthM * params.leafWidthRatio)
+                    );
+                    const maxLeafLengthM = Math.min(
+                      BOTANICAL_DIMENSIONS_M.maxLeafLength,
+                      Math.max(BOTANICAL_DIMENSIONS_M.minLeafLength, params.height * 0.12)
+                    );
+                    const needleLengthM = Math.min(
+                      maxLeafLengthM,
+                      Math.max(
+                        BOTANICAL_DIMENSIONS_M.minLeafLength,
+                        foliarScale *
+                          BOTANICAL_DIMENSIONS_M.coniferNeedleLength *
+                          params.needleLength
+                      )
+                    );
+                    const maxFoliarScaleM = isPalm || isConifer
+                      ? foliarScaleBaseM * 2.6
+                      : maxLeafLengthM;
                     const isMossFungiEngine = params.engine === 'moss_fungi_rock';
                     const isAquatic = params.engine === 'aquatic_coral_algae';
                     const isTreeLike = ['sympodial', 'monopodial', 'weeping', 'palm', 'shrub', 'bamboo'].includes(params.engine);
@@ -175,9 +212,9 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                 <SliderControl
                                   label="Altura Total del Espécimen"
                                   value={params.height}
-                                  min={1.5}
-                                  max={22}
-                                  step={0.2}
+                                    min={0.2}
+                                    max={30}
+                                  step={0.1}
                                   unit="m"
                                   onChange={(v) => updateParam('height', v)}
                                 />
@@ -194,6 +231,24 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                             )}
                             {isTreeLike && (
                               <>
+                                <SliderControl
+                                  label="Troncos desde Raíz Común"
+                                  value={params.multiTrunkCount ?? 1}
+                                  min={1}
+                                  max={5}
+                                  step={1}
+                                  onChange={(v) => updateParam('multiTrunkCount', v)}
+                                />
+                                {(params.multiTrunkCount ?? 1) > 1 && (
+                                  <SliderControl
+                                    label="Apertura de Troncos (Base en V)"
+                                    value={params.multiTrunkSpread ?? 0.48}
+                                    min={0.15}
+                                    max={0.95}
+                                    step={0.05}
+                                    onChange={(v) => updateParam('multiTrunkSpread', v)}
+                                  />
+                                )}
                                 <SliderControl
                                   label="Nº de Ramas por Nivel"
                                   value={params.branchCount}
@@ -381,6 +436,97 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                 step={0.05}
                                 onChange={(v) => updateParam('gnarl', v)}
                               />
+                            )}
+                            {/* Advanced Parametric Cross-Section & Profiles */}
+                            <div className="mt-2.5 pt-2.5 border-t border-slate-800 space-y-2 bg-[#0b1119]/60 p-2 rounded-lg">
+                              <div className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
+                                <span>✨</span> Modelado Paramétrico Avanzado (Tronco)
+                              </div>
+                              <SliderControl
+                                label="Lados Radiales (Resolución 3–64)"
+                                value={params.customElement?.radialSides ?? 8}
+                                min={3}
+                                max={64}
+                                step={1}
+                                onChange={(v) => updateCustomPart({ radialSides: v })}
+                              />
+                              <label className="flex flex-col gap-1 text-[11px] text-slate-300">
+                                <span>Perfil de Sección Transversal</span>
+                                <select
+                                  value={params.customElement?.crossSectionProfile || 'straight'}
+                                  onChange={(e) => updateCustomPart({ crossSectionProfile: e.target.value as any })}
+                                  className="w-full bg-[#0b1119] border border-slate-700 rounded px-2 py-1.5 text-[11px] text-slate-100 focus:outline-none focus:border-emerald-500"
+                                >
+                                  <option value="straight">Recto (Circular/Poligonal)</option>
+                                  <option value="fluted">Estriado / Acanalado (Puntas)</option>
+                                  <option value="concave">Cóncavo (Ranurado)</option>
+                                  <option value="convex">Convexo (Lobulado / Contrafuerte)</option>
+                                </select>
+                              </label>
+                              <SliderControl
+                                label="Número de Estrías / Puntas"
+                                value={params.customElement?.fluteCount ?? 6}
+                                min={3}
+                                max={24}
+                                step={1}
+                                onChange={(v) => updateCustomPart({ fluteCount: v })}
+                              />
+                              <SliderControl
+                                label="Profundidad / Curvatura Radial"
+                                value={params.customElement?.radialDepth ?? 0.2}
+                                min={-1}
+                                max={1}
+                                step={0.05}
+                                onChange={(v) => updateCustomPart({ radialDepth: v })}
+                              />
+                            </div>
+                            {!isPalm && (
+                              <div className="mt-1.5 pt-2 border-t border-slate-800/80 space-y-1.5">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400/90">
+                                  Ramas Naturales y Caos Orgánico (Global)
+                                </div>
+                                <SliderControl
+                                  label="Caos y Codos en Ramas (Kinks)"
+                                  value={params.branchChaos ?? 0}
+                                  min={0}
+                                  max={1}
+                                  step={0.05}
+                                  onChange={(v) => updateParam('branchChaos', v)}
+                                />
+                                <SliderControl
+                                  label="Asimetría de Bifurcaciones"
+                                  value={params.branchAsymmetry ?? 0}
+                                  min={0}
+                                  max={1}
+                                  step={0.05}
+                                  onChange={(v) => updateParam('branchAsymmetry', v)}
+                                />
+                                <SliderControl
+                                  label="Ramas Terciarias Retorcidas"
+                                  value={params.tertiaryTwigs ?? 0}
+                                  min={0}
+                                  max={1}
+                                  step={0.05}
+                                  onChange={(v) => updateParam('tertiaryTwigs', v)}
+                                />
+                                <SliderControl
+                                  label="Acanalado Profundo del Tronco"
+                                  value={params.trunkFlutingDepth ?? 0}
+                                  min={0}
+                                  max={1}
+                                  step={0.05}
+                                  onChange={(v) => updateParam('trunkFlutingDepth', v)}
+                                />
+                                <SliderControl
+                                  label="Ancho Lateral del Tronco (Elíptico)"
+                                  value={params.trunkLateralWidth ?? 1.0}
+                                  min={0.5}
+                                  max={2.5}
+                                  step={0.05}
+                                  unit="×"
+                                  onChange={(v) => updateParam('trunkLateralWidth', v)}
+                                />
+                              </div>
                             )}
                             {isPalm && (
                               <>
@@ -687,13 +833,27 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                 </div>
                               )}
                               <SliderControl
-                                label="Tamaño de Copa / Flor / Hoja"
-                                value={params.leafScale}
-                                min={0.35}
-                                max={2.6}
-                                step={0.05}
-                                unit="×"
-                                onChange={(v) => updateParam('leafScale', v)}
+                                label={
+                                  isPalm
+                                    ? 'Longitud nominal de Fronda'
+                                    : isConifer
+                                    ? 'Longitud nominal de Brote'
+                                    : 'Longitud nominal de Hoja / Flor'
+                                }
+                                value={leafLengthM * CENTIMETERS_PER_METER}
+                                min={
+                                  (isPalm || isConifer ? 0.35 * foliarScaleBaseM : BOTANICAL_DIMENSIONS_M.minLeafLength) *
+                                  CENTIMETERS_PER_METER
+                                }
+                                max={maxFoliarScaleM * CENTIMETERS_PER_METER}
+                                step={0.1}
+                                unit=" cm"
+                                onChange={(v) =>
+                                  updateParam(
+                                    'leafScale',
+                                    (v / CENTIMETERS_PER_METER) / foliarScaleBaseM
+                                  )
+                                }
                               />
                               <SliderControl
                                 label="Densidad de Copa / Follaje"
@@ -707,12 +867,19 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                 <>
                                   <SliderControl
                                     label="Longitud de Acículas"
-                                    value={params.needleLength}
-                                    min={0.4}
-                                    max={2.0}
-                                    step={0.05}
-                                    unit="×"
-                                    onChange={(v) => updateParam('needleLength', v)}
+                                    value={needleLengthM * CENTIMETERS_PER_METER}
+                                    min={BOTANICAL_DIMENSIONS_M.minLeafLength * CENTIMETERS_PER_METER}
+                                    max={maxLeafLengthM * CENTIMETERS_PER_METER}
+                                    step={0.1}
+                                    unit=" cm"
+                                    onChange={(v) =>
+                                      updateParam(
+                                        'needleLength',
+                                        (v / CENTIMETERS_PER_METER) /
+                                          (foliarScale *
+                                            BOTANICAL_DIMENSIONS_M.coniferNeedleLength)
+                                      )
+                                    }
                                   />
                                   <SliderControl
                                     label="Densidad de Piñas"
@@ -852,14 +1019,17 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                       onChange={(v) => updateCustomPart({ leafSerration: v })}
                                     />
                                   )}
-                                  <SliderControl
+                                  {!isPalm && !isConifer && <SliderControl
                                     label="Ancho de Lámina Foliar"
-                                    value={params.leafWidthRatio}
-                                    min={0.2}
-                                    max={1.2}
-                                    step={0.05}
-                                    onChange={(v) => updateParam('leafWidthRatio', v)}
-                                  />
+                                    value={leafWidthM * CENTIMETERS_PER_METER}
+                                    min={BOTANICAL_DIMENSIONS_M.minLeafWidth * CENTIMETERS_PER_METER}
+                                    max={leafLengthM * CENTIMETERS_PER_METER}
+                                    step={0.5}
+                                    unit=" cm"
+                                    onChange={(v) =>
+                                      updateParam('leafWidthRatio', (v / CENTIMETERS_PER_METER) / leafLengthM)
+                                    }
+                                  />}
                                   <SliderControl
                                     label="Curvatura / Arco de Hoja"
                                     value={params.leafBend}
@@ -979,6 +1149,14 @@ export function AnatomyParamsSection({ studio }: { studio: StudioState }) {
                                       step={0.05}
                                       unit="×"
                                       onChange={(v) => updateParam('rootThickness', v)}
+                                    />
+                                    <SliderControl
+                                      label="Elevación / Erosión Radicular"
+                                      value={params.rootElevation ?? 0.35}
+                                      min={0}
+                                      max={1}
+                                      step={0.05}
+                                      onChange={(v) => updateParam('rootElevation', v)}
                                     />
                                   </>
                                 )}

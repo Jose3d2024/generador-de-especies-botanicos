@@ -21,7 +21,8 @@ export type PartThumbKind =
   | 'hanging'
   | 'tip'
   | 'basal'
-  | 'bark';
+  | 'bark'
+  | 'flower';
 
 interface PartVisualThumbProps {
   kind: PartThumbKind;

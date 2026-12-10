@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CustomLeafDesign,
   LeafCompoundMode,
+  LeafKelpMode,
   LeafMarginStyle,
   LeafProfilePoint,
   LeafShaderStyle,
@@ -16,7 +17,9 @@ import {
   LeafEditHandle2D,
   drawLeafDesignOnCanvas,
   getLeafContourHandles2D,
+  mixLeafPresetsFromPool,
   renderLeafPreviewDataUrl,
+  resolveLeafKelpMode,
   sampleLeafSideWidth,
 } from '../data/leafLibrary';
 
@@ -113,7 +116,10 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
   const [canvasTool, setCanvasTool] = useState<'nodes' | 'draw'>('nodes');
   const [libFilter, setLibFilter] = useState<
     | 'all'
+    | 'simple_only'
+    | 'compound_only'
     | 'user_custom'
+    | 'marine_algae_prehistoric_alien'
     | 'temperate'
     | 'lobed_special'
     | 'conifer_needles'
@@ -146,7 +152,7 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
     (patch: Partial<CustomLeafDesign>, immediateApply = false) => {
       setDraft((prev) => {
         const next: CustomLeafDesign = { ...prev, ...patch };
-        if (liveSync && (isAppliedToTree || immediateApply)) {
+        if (liveSync || immediateApply) {
           if (syncTimerRef.current !== null) {
             window.clearTimeout(syncTimerRef.current);
           }
@@ -162,7 +168,7 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
         return next;
       });
     },
-    [liveSync, isAppliedToTree, onApplyLeafToTree]
+    [liveSync, onApplyLeafToTree]
   );
 
   useEffect(() => {
@@ -438,6 +444,12 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
 
   const filteredLib = useMemo(() => {
     if (libFilter === 'all') return libraryLeaves;
+    if (libFilter === 'simple_only') {
+      return libraryLeaves.filter((l) => l.compoundMode === 'simple' && !l.isNeedleSpray);
+    }
+    if (libFilter === 'compound_only') {
+      return libraryLeaves.filter((l) => l.compoundMode !== 'simple');
+    }
     return libraryLeaves.filter((l) => l.category === libFilter);
   }, [libraryLeaves, libFilter]);
 
@@ -450,6 +462,21 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
     setDraft(cloned);
     setLeafName(cloned.name);
     onApplyLeafToTree(cloned);
+  };
+
+  const handleMixCategory = () => {
+    const pool = filteredLib.length > 0 ? filteredLib : libraryLeaves;
+    const categoryFallback =
+      libFilter !== 'all' && libFilter !== 'simple_only' && libFilter !== 'compound_only'
+        ? (libFilter as CustomLeafDesign['category'])
+        : undefined;
+    const hybrid = mixLeafPresetsFromPool(pool, categoryFallback, {
+      activeCategoryHint: categoryFallback,
+      currentLeaf: draft,
+    });
+    setDraft(hybrid);
+    setLeafName(hybrid.name);
+    onApplyLeafToTree(hybrid);
   };
 
   return (
@@ -624,11 +651,14 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
           <span className="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▾</span>
         </summary>
         <div className="p-2 space-y-2">
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {(
               [
                 { id: 'all', label: 'Todas' },
+                { id: 'simple_only', label: 'Simples' },
+                { id: 'compound_only', label: 'Compuestas' },
                 { id: 'user_custom', label: '★ Guardadas' },
+                { id: 'marine_algae_prehistoric_alien', label: '👽 Alien / Prehistórica / Marina' },
                 { id: 'temperate', label: 'Templadas' },
                 { id: 'lobed_special', label: 'Lobuladas' },
                 { id: 'conifer_needles', label: '🌲 Pinos / Coníferas' },
@@ -650,6 +680,14 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
                 {pill.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={handleMixCategory}
+              title="Combinar 2 o 3 presets aleatorios dentro de la categoría/filtro seleccionado para crear un híbrido nuevo"
+              className="ml-auto px-2 py-0.5 rounded text-[9.5px] font-bold border border-fuchsia-400/60 bg-gradient-to-r from-fuchsia-600/35 to-amber-500/30 hover:from-fuchsia-500/50 hover:to-amber-500/45 text-fuchsia-100 cursor-pointer"
+            >
+              🎲 Mezclar Categoría
+            </button>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-0.5">
@@ -1055,13 +1093,178 @@ export const LeafDesignerPanel: React.FC<LeafDesignerPanelProps> = ({
               />
             </label>
           </div>
+          {/* Exotic / Alien 3D Geometric Morphology Sub-block */}
+          <div className="mt-2 pt-2 border-t border-fuchsia-500/30 bg-[#0d1524] rounded-md p-2 space-y-2">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10.5px] font-semibold text-fuchsia-300">
+                👽 Morfología Exótica / Alien 3D
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setLibFilter('marine_algae_prehistoric_alien')}
+                  className="px-1.5 py-0.5 rounded bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/50 text-[9px] text-fuchsia-200 cursor-pointer"
+                  title="Filtrar la Biblioteca de Hojas a los 8 presets Alien / Prehistórica / Marina"
+                >
+                  Ver 8 Presets
+                </button>
+                {((draft.spiralCurl || 0) > 0.01 ||
+                  Math.round(draft.radialWings || 1) > 1 ||
+                  (draft.pitcherHollow || 0) > 0.01 ||
+                  (draft.rimLift || 0) > 0.01 ||
+                  resolveLeafKelpMode(draft) !== 'none') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateDraft({
+                        spiralCurl: 0,
+                        radialWings: 1,
+                        pitcherHollow: 0,
+                        rimLift: 0,
+                        kelpMode: 'none',
+                      })
+                    }
+                    className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9px] text-slate-300 cursor-pointer"
+                  >
+                    ↺ Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-0.5">
+                <div className="flex justify-between text-slate-300">
+                  <span>🌀 Espiral / Báculo</span>
+                  <span className="text-fuchsia-300 font-mono">
+                    {Math.round((draft.spiralCurl || 0) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={draft.spiralCurl || 0}
+                  onChange={(e) => updateDraft({ spiralCurl: Number(e.target.value) })}
+                  className="w-full accent-fuchsia-400"
+                />
+              </label>
+
+              <label className="space-y-0.5">
+                <div className="flex justify-between text-slate-300">
+                  <span>🪽 Lámina Multi-ala</span>
+                  <span className="text-fuchsia-300 font-mono">
+                    {Math.round(draft.radialWings || 1) <= 1
+                      ? '1 (Plana)'
+                      : `${Math.round(draft.radialWings || 1)} alas`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={6}
+                  step={1}
+                  value={Math.max(1, Math.min(6, Math.round(draft.radialWings || 1)))}
+                  onChange={(e) =>
+                    updateDraft({
+                      radialWings: Number(e.target.value),
+                      ...(Number(e.target.value) > 1 ? { compoundMode: 'simple' } : {}),
+                    })
+                  }
+                  className="w-full accent-fuchsia-400"
+                />
+              </label>
+
+              <label className="space-y-0.5">
+                <div className="flex justify-between text-slate-300">
+                  <span>🏺 Jarro / Ascidio</span>
+                  <span className="text-fuchsia-300 font-mono">
+                    {Math.round((draft.pitcherHollow || 0) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={draft.pitcherHollow || 0}
+                  onChange={(e) =>
+                    updateDraft({
+                      pitcherHollow: Number(e.target.value),
+                      ...(Number(e.target.value) > 0.05
+                        ? { compoundMode: 'simple', isPeltateRound: false }
+                        : {}),
+                    })
+                  }
+                  className="w-full accent-fuchsia-400"
+                />
+              </label>
+
+              <label className="space-y-0.5">
+                <div className="flex justify-between text-slate-300">
+                  <span>🪷 Borde Bandeja</span>
+                  <span className="text-fuchsia-300 font-mono">
+                    {Math.round((draft.rimLift || 0) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={draft.rimLift || 0}
+                  onChange={(e) => updateDraft({ rimLift: Number(e.target.value) })}
+                  className="w-full accent-fuchsia-400"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div className="flex-1">
+                <span className="text-slate-400 block mb-0.5">🌊 Cinta Marina / Kelp &amp; Bifurcación</span>
+                <select
+                  value={resolveLeafKelpMode(draft)}
+                  onChange={(e) =>
+                    updateDraft({
+                      kelpMode: e.target.value as LeafKelpMode,
+                      ...(e.target.value !== 'none' ? { compoundMode: 'simple' } : {}),
+                    })
+                  }
+                  className="w-full bg-[#0b1119] border border-slate-700 rounded px-1.5 py-1 text-[10px] text-slate-200"
+                >
+                  <option value="none">Desactivado (Hoja normal)</option>
+                  <option value="vesicles">🫧 Kelp con Vesículas Basales</option>
+                  <option value="bifurcated_y">🔱 Alga Bifurcada Dicotómica (Y)</option>
+                  <option value="both">🌊 Kelp Bifurcado Y + Vesículas</option>
+                </select>
+              </div>
+              {!draft.isPeltateRound && (draft.rimLift || 0) > 0.08 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft({
+                      isPeltateRound: true,
+                      isPalmateStar: false,
+                      isFanNotched: false,
+                      compoundMode: 'simple',
+                    })
+                  }
+                  className="mt-3.5 px-2 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-[9.5px] text-cyan-200 cursor-pointer whitespace-nowrap"
+                  title="Convertir a disco circular peltado tipo Loto Gigante"
+                >
+                  🪷 Circular
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </details>
 
-      {/* Section 4: Coloring, Venation & 12 Leaf Shaders */}
+      {/* Section 4: Coloring, Venation & 16 Leaf Shaders */}
       <details open className="bg-[#111926] border border-violet-500/35 rounded-lg overflow-hidden group">
         <summary className="px-2.5 py-2 bg-[#1a1830] cursor-pointer flex items-center justify-between text-[11px] font-semibold text-violet-300 select-none">
-          <span>🎨 Color, Nervadura y Shaders de Hoja (12)</span>
+          <span>🎨 Color, Nervadura y Shaders de Hoja (16)</span>
           <span className="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▾</span>
         </summary>
         <div className="p-2.5 space-y-2 text-[10px]">

@@ -1,6 +1,7 @@
 import {
   CustomLeafDesign,
   LeafCompoundMode,
+  LeafKelpMode,
   LeafMarginStyle,
   LeafProfilePoint,
   LeafShaderStyle,
@@ -104,6 +105,34 @@ export const LEAF_SHADER_META: Record<
     defaultGloss: 0.72,
     defaultTranslucency: 0.2,
   },
+  abyssal_jelly: {
+    label: 'Gelatina Abisal',
+    icon: '🌊',
+    description: 'Translúcido húmedo de profundidad oceánica con brillo marino y reflejo azul-cian.',
+    defaultGloss: 0.88,
+    defaultTranslucency: 0.82,
+  },
+  metallic_chitin: {
+    label: 'Quitina Metálica',
+    icon: '🧪',
+    description: 'Exoesqueleto orgánico con brillo metálico iridiscente y reflejos especulares intensos.',
+    defaultGloss: 0.92,
+    defaultTranslucency: 0.05,
+  },
+  skeletal_veins: {
+    label: 'Esqueleto de Nervios',
+    icon: '🕸️',
+    description: 'Estructura vascular expuesta con membrana translúcida y venas marcadas en relieve.',
+    defaultGloss: 0.25,
+    defaultTranslucency: 0.55,
+  },
+  biolum_spores: {
+    label: 'Esporas Bioluminiscentes',
+    icon: '✨',
+    description: 'Puntos brillantes luminosos distribuidos en bordes y puntas sobre tejido oscuro.',
+    defaultGloss: 0.45,
+    defaultTranslucency: 0.4,
+  },
 };
 
 export const LEAF_MARGIN_META: Record<
@@ -146,6 +175,7 @@ export const LEAF_CATEGORY_LABELS: Record<CustomLeafDesign['category'], string> 
   palm_fronds: '🌴 Palmeras y Frondas',
   tropical_compound: '🌿 Tropicales y Compuestas',
   succulent_fleshy: '🌵 Carnosas y Suculentas',
+  marine_algae_prehistoric_alien: '👽 Alien / Prehistórica / Marina',
 };
 
 export function createDefaultProfilePoints(): LeafProfilePoint[] {
@@ -214,7 +244,22 @@ export const DEFAULT_CUSTOM_LEAF_DESIGN: CustomLeafDesign = {
   colorVariation: 0.16,
   glossiness: 0.25,
   translucency: 0.15,
+  spiralCurl: 0,
+  radialWings: 1,
+  pitcherHollow: 0,
+  rimLift: 0,
+  kelpMode: 'none',
 };
+
+export function resolveLeafKelpMode(
+  leaf: Pick<CustomLeafDesign, 'kelpMode'>
+): LeafKelpMode {
+  if (!leaf.kelpMode || leaf.kelpMode === 'none') return 'none';
+  if (leaf.kelpMode === true || leaf.kelpMode === 'vesicles') return 'vesicles';
+  if (leaf.kelpMode === 'bifurcated_y') return 'bifurcated_y';
+  if (leaf.kelpMode === 'both') return 'both';
+  return 'none';
+}
 
 function preset(
   id: string,
@@ -235,6 +280,187 @@ function preset(
 }
 
 export const LEAF_LIBRARY_PRESETS: CustomLeafDesign[] = [
+  // ── MARINA / PREHISTÓRICA / ALIENÍGENA (8 NUEVOS PRESETS) ──────────────────
+  preset('alga_kelp_abisal', 'Kelp Gigante Abisal', 'marine_algae_prehistoric_alien', 'Lámina marina acintada de gran longitud con vesículas basales de flotación (neumatocistos) y gelatina abisal.', {
+    profile: makeUniformProfile([0.1, 0.56, 0.94, 0.98, 0.92, 0.96, 0.88, 0.82, 0.05]),
+    aspectRatio: 0.24,
+    petioleLength: 0.24,
+    marginStyle: 'undulate',
+    marginDepth: 0.42,
+    marginFrequency: 14,
+    compoundMode: 'simple',
+    archBend: 0.45,
+    crossCup: 0.42,
+    twistDeg: 36,
+    marginWave: 0.82,
+    thickness: 0.18,
+    kelpMode: 'vesicles',
+    venation: 'parallel',
+    shaderStyle: 'abyssal_jelly',
+    colorBase: '#06283d',
+    colorTip: '#00d2fc',
+    colorVein: '#67e8f9',
+    colorEdge: '#0284c7',
+    colorVariegation: '#38bdf8',
+    glossiness: 0.9,
+    translucency: 0.85,
+  }),
+  preset('alga_bifurcada_y', 'Alga Bifurcada Y', 'marine_algae_prehistoric_alien', 'Cinturón marino con ramificación dicotómica en Y, borde rizado ondulado y brillo oceánico húmedo.', {
+    profile: makeUniformProfile([0.08, 0.48, 0.82, 0.95, 0.9, 0.94, 0.9, 0.75, 0.1]),
+    aspectRatio: 0.28,
+    petioleLength: 0.18,
+    marginStyle: 'undulate',
+    marginDepth: 0.48,
+    marginFrequency: 16,
+    compoundMode: 'simple',
+    archBend: 0.34,
+    crossCup: 0.36,
+    twistDeg: 28,
+    marginWave: 0.76,
+    thickness: 0.12,
+    kelpMode: 'bifurcated_y',
+    venation: 'dichotomous',
+    shaderStyle: 'abyssal_jelly',
+    colorBase: '#042f2e',
+    colorTip: '#14b8a6',
+    colorVein: '#2dd4bf',
+    colorEdge: '#0d9488',
+    glossiness: 0.86,
+    translucency: 0.78,
+  }),
+  preset('helecho_baculo_prehistorico', 'Helecho Báculo Prehistórico', 'marine_algae_prehistoric_alien', 'Fronde compuesto pinnado con enrollamiento apical en espiral (báculo) y esqueleto de venas.', {
+    profile: makeUniformProfile([0.03, 0.4, 0.75, 0.92, 0.85, 0.65, 0.4, 0.18, 0.0]),
+    aspectRatio: 0.42,
+    petioleLength: 0.32,
+    marginStyle: 'doubly_serrated',
+    marginDepth: 0.25,
+    marginFrequency: 12,
+    compoundMode: 'pinnate_compound',
+    leafletPairs: 9,
+    archBend: 0.55,
+    crossCup: 0.32,
+    twistDeg: 15,
+    marginWave: 0.22,
+    spiralCurl: 0.9,
+    venation: 'pinnate',
+    shaderStyle: 'skeletal_veins',
+    colorBase: '#1c1917',
+    colorTip: '#292524',
+    colorVein: '#a8a29e',
+    colorEdge: '#78716c',
+    glossiness: 0.28,
+    translucency: 0.62,
+  }),
+  preset('cicada_fronde_gigante', 'Cícada de Fronde Gigante', 'marine_algae_prehistoric_alien', 'Fronda prehistórica rígida y coriácea de folíolos paralelos con quitina metálica.', {
+    profile: makeUniformProfile([0.06, 0.6, 0.95, 0.98, 0.9, 0.75, 0.5, 0.22, 0.0]),
+    aspectRatio: 0.52,
+    petioleLength: 0.3,
+    marginStyle: 'entire',
+    compoundMode: 'pinnate_compound',
+    leafletPairs: 10,
+    archBend: 0.22,
+    crossCup: 0.68,
+    thickness: 0.34,
+    venation: 'parallel',
+    shaderStyle: 'metallic_chitin',
+    colorBase: '#292524',
+    colorTip: '#57534e',
+    colorVein: '#d6d3d1',
+    colorEdge: '#a8a29e',
+    glossiness: 0.94,
+    translucency: 0.05,
+  }),
+  preset('ascidio_carnivoro_tubular', 'Ascidio Carnívoro Tubular', 'marine_algae_prehistoric_alien', 'Jarro tubular tridimensional con opérculo superior, dientes y esporas bioluminiscentes.', {
+    profile: makeUniformProfile([0.12, 0.58, 0.92, 1.0, 0.95, 0.88, 0.7, 0.32, 0.06]),
+    aspectRatio: 0.56,
+    petioleLength: 0.24,
+    marginStyle: 'spiny_dentate',
+    marginDepth: 0.38,
+    marginFrequency: 10,
+    compoundMode: 'simple',
+    archBend: 0.22,
+    crossCup: 0.65,
+    thickness: 0.2,
+    pitcherHollow: 0.96,
+    venation: 'rugose_net',
+    shaderStyle: 'biolum_spores',
+    colorBase: '#3b0764',
+    colorTip: '#9333ea',
+    colorVein: '#f43f5e',
+    colorEdge: '#fb7185',
+    colorVariegation: '#38bdf8',
+    glossiness: 0.82,
+    translucency: 0.35,
+  }),
+  preset('lamina_multiala_alien', 'Lámina Multi-ala 3D Alienígena', 'marine_algae_prehistoric_alien', 'Estructura xenobotánica de 4 alas cruzadas a 90° en el mismo eje con quitina metálica irisada.', {
+    profile: makeUniformProfile([0.04, 0.5, 0.92, 0.98, 0.92, 0.78, 0.5, 0.2, 0.0]),
+    aspectRatio: 0.52,
+    petioleLength: 0.2,
+    marginStyle: 'entire',
+    compoundMode: 'simple',
+    archBend: 0.2,
+    crossCup: 0.18,
+    twistDeg: 34,
+    thickness: 0.22,
+    radialWings: 4,
+    venation: 'parallel',
+    shaderStyle: 'metallic_chitin',
+    colorBase: '#022c22',
+    colorTip: '#059669',
+    colorVein: '#34d399',
+    colorEdge: '#10b981',
+    colorVariegation: '#fde047',
+    glossiness: 0.95,
+    translucency: 0.1,
+  }),
+  preset('loto_gigante_abisal', 'Loto Gigante Abisal', 'marine_algae_prehistoric_alien', 'Lámina peltada circular con borde levantado vertical a 90° tipo cuenco y gelatina abisal.', {
+    profile: makeUniformProfile([0.08, 0.65, 0.98, 1.0, 0.98, 0.9, 0.7, 0.35, 0.05]),
+    aspectRatio: 0.96,
+    petioleLength: 0.36,
+    marginStyle: 'undulate',
+    marginDepth: 0.22,
+    marginFrequency: 8,
+    compoundMode: 'simple',
+    isPeltateRound: true,
+    archBend: 0.05,
+    crossCup: 0.35,
+    thickness: 0.22,
+    rimLift: 0.92,
+    venation: 'radial',
+    shaderStyle: 'abyssal_jelly',
+    colorBase: '#082f49',
+    colorTip: '#0284c7',
+    colorVein: '#38bdf8',
+    colorEdge: '#0ea5e9',
+    glossiness: 0.88,
+    translucency: 0.72,
+  }),
+  preset('tentaculo_zarcillo_esporal', 'Tentáculo Zarcillo Esporal', 'marine_algae_prehistoric_alien', 'Filamento con enrollamiento en espiral apretada, 3 alas cruzadas y esporas bioluminiscentes.', {
+    profile: makeUniformProfile([0.02, 0.25, 0.5, 0.75, 0.85, 0.7, 0.45, 0.2, 0.02]),
+    aspectRatio: 0.16,
+    petioleLength: 0.24,
+    attachAngleDeg: 18,
+    marginStyle: 'spiny_dentate',
+    marginDepth: 0.3,
+    marginFrequency: 15,
+    compoundMode: 'simple',
+    archBend: 0.28,
+    crossCup: 0.35,
+    twistDeg: 58,
+    marginWave: 0.65,
+    spiralCurl: 0.95,
+    radialWings: 3,
+    venation: 'parallel',
+    shaderStyle: 'biolum_spores',
+    colorBase: '#18181b',
+    colorTip: '#71717a',
+    colorVein: '#a855f7',
+    colorEdge: '#c084fc',
+    colorVariegation: '#38bdf8',
+    glossiness: 0.75,
+    translucency: 0.65,
+  }),
+
   // ── TEMPLADAS Y SIMPLES (6) ────────────────────────────────────────────────
   preset('abedul_aserrada', 'Abedul Aserrada', 'temperate', 'Hoja ovada de dientes finos y punta acuminada.', {
     profile: makeUniformProfile([0.04, 0.48, 0.88, 0.96, 0.86, 0.68, 0.44, 0.2, 0.0]),
@@ -1039,12 +1265,55 @@ export function resolveSpeciesDefaultLeafDesign(params: TreeParams): CustomLeafD
  * Interpolates half-width of the custom leaf profile at normalized position v in [0, 1].
  * Applies margin serrations/lobes and marginal fenestration notches consistently across 2D & 3D.
  */
+function sampleFreeLeafContourWidth(leaf: CustomLeafDesign, v: number): number | null {
+  const raw = (leaf as any).leafContourPoints;
+  if (!Array.isArray(raw) || raw.length < 4) return null;
+  const pts = raw
+    .map((p: any) => {
+      if (Array.isArray(p) && p.length >= 2) {
+        const x = Number(p[0]);
+        const y = Number(p[1]);
+        return Number.isFinite(x) && Number.isFinite(y)
+          ? { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) }
+          : null;
+      }
+      if (p && typeof p === 'object') {
+        const x = Number(p.x ?? p[0]);
+        const y = Number(p.y ?? p[1]);
+        return Number.isFinite(x) && Number.isFinite(y)
+          ? { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) }
+          : null;
+      }
+      return null;
+    })
+    .filter((p: any): p is { x: number; y: number } => !!p)
+    .sort((a: { x: number; y: number }, b: { x: number; y: number }) => a.y - b.y);
+  if (pts.length < 4) return null;
+  if (v <= pts[0].y) return pts[0].x;
+  if (v >= pts[pts.length - 1].y) return pts[pts.length - 1].x;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (v >= a.y && v <= b.y) {
+      const span = Math.max(1e-5, b.y - a.y);
+      const t = (v - a.y) / span;
+      const smoothT = t * t * (3 - 2 * t);
+      return a.x + (b.x - a.x) * smoothT;
+    }
+  }
+  return pts[pts.length - 1].x;
+}
+
 export function sampleLeafSideWidth(
   leaf: CustomLeafDesign,
   vRaw: number,
   side: 'left' | 'right'
 ): number {
   const v = Math.max(0, Math.min(1, vRaw));
+  const contourW = sampleFreeLeafContourWidth(leaf, v);
+  if (contourW !== null) {
+    return Math.max(0, contourW);
+  }
   const pts =
     leaf.profile && leaf.profile.length >= 2 ? leaf.profile : DEFAULT_CUSTOM_LEAF_DESIGN.profile;
 
@@ -1553,6 +1822,34 @@ function paintLeafBladeVisual(
     ctx.beginPath();
     ctx.ellipse(cx - lenPx * 0.14, baseY - lenPx * 0.56, lenPx * 0.1, lenPx * 0.26, -0.35, 0, Math.PI * 2);
     ctx.fill();
+  } else if (leaf.shaderStyle === 'abyssal_jelly') {
+    const jGrad = ctx.createRadialGradient(cx, baseY - lenPx * 0.55, lenPx * 0.05, cx, baseY - lenPx * 0.55, lenPx * 0.55);
+    jGrad.addColorStop(0, 'rgba(103, 232, 249, 0.42)');
+    jGrad.addColorStop(1, 'rgba(6, 182, 212, 0.05)');
+    ctx.fillStyle = jGrad;
+    ctx.fillRect(cx - lenPx, baseY - lenPx, lenPx * 2, lenPx);
+  } else if (leaf.shaderStyle === 'metallic_chitin') {
+    const mGrad = ctx.createLinearGradient(cx - lenPx * 0.35, baseY - lenPx, cx + lenPx * 0.35, baseY);
+    mGrad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    mGrad.addColorStop(0.5, 'rgba(16, 185, 129, 0.18)');
+    mGrad.addColorStop(1, 'rgba(253, 224, 71, 0.26)');
+    ctx.fillStyle = mGrad;
+    ctx.fillRect(cx - lenPx, baseY - lenPx, lenPx * 2, lenPx);
+  } else if (leaf.shaderStyle === 'skeletal_veins') {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+    ctx.fillRect(cx - lenPx, baseY - lenPx, lenPx * 2, lenPx);
+  } else if (leaf.shaderStyle === 'biolum_spores') {
+    ctx.fillStyle = leaf.colorVariegation || '#38bdf8';
+    ctx.globalAlpha = 0.92;
+    for (let s = 0; s < 14; s++) {
+      const side = s % 2 === 0 ? -1 : 1;
+      const frac = 0.18 + (s / 14) * 0.76;
+      const px = cx + side * lenPx * Math.max(0.08, leaf.aspectRatio * 0.34) * Math.sin(frac * Math.PI);
+      const py = baseY - frac * lenPx;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1.4, lenPx * 0.025), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Venation pattern inside clipped blade
@@ -1730,7 +2027,7 @@ export function drawLeafDesignOnCanvas(
     return;
   }
 
-  if (leaf.compoundMode === 'pinnate_compound') {
+  if (leaf.compoundMode === 'pinnate_compound' && (leaf.spiralCurl || 0) <= 0.25) {
     const pairs = Math.max(2, Math.min(14, Math.round(leaf.leafletPairs || 4)));
     ctx.save();
     ctx.strokeStyle = leaf.colorVein || '#84cc16';
@@ -1762,7 +2059,133 @@ export function drawLeafDesignOnCanvas(
     return;
   }
 
-  paintLeafBladeVisual(ctx, leaf, cx, bladeBaseY, lenPx, 1.0);
+  const kelp = resolveLeafKelpMode(leaf);
+
+  if (kelp === 'bifurcated_y' || kelp === 'both') {
+    // Dichotomous Y-branched marine ribbon kelp silhouette
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(cx, bladeBaseY - lenPx * 0.26);
+      ctx.rotate(dir * 0.42);
+      paintLeafBladeVisual(ctx, leaf, 0, 0, lenPx * 0.72, 0.65);
+      ctx.restore();
+    }
+    paintLeafBladeVisual(ctx, leaf, cx, bladeBaseY, lenPx * 0.45, 0.82);
+  } else if ((leaf.pitcherHollow || 0) > 0.25) {
+    // Tubular carnivorous pitcher body + hollow mouth + operculum lid
+    paintLeafBladeVisual(ctx, leaf, cx, bladeBaseY, lenPx * 0.88, 0.95);
+    const mouthY = bladeBaseY - lenPx * 0.76;
+    const rx = Math.max(4, lenPx * Math.max(0.14, leaf.aspectRatio) * 0.28);
+    const ry = Math.max(2.5, rx * 0.44);
+    ctx.save();
+    ctx.fillStyle = '#07040e';
+    ctx.strokeStyle = leaf.colorEdge || '#fb7185';
+    ctx.lineWidth = Math.max(1.5, w * 0.022);
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = leaf.colorTip;
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY - ry * 1.65, rx * 0.86, ry * 0.82, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if ((leaf.spiralCurl || 0) > 0.25) {
+    // Coiled spiral crosier / fiddlehead silhouette
+    if (leaf.compoundMode === 'pinnate_compound') {
+      const pairs = Math.max(4, Math.min(10, Math.round(leaf.leafletPairs || 7)));
+      ctx.save();
+      ctx.strokeStyle = leaf.colorVein || '#a8a29e';
+      ctx.lineWidth = Math.max(1.5, w * 0.02);
+      ctx.beginPath();
+      const coilCx = cx + lenPx * 0.1;
+      const coilCy = bladeBaseY - lenPx * 0.66;
+      const coilR = lenPx * 0.24 * (leaf.spiralCurl || 0.9);
+      ctx.moveTo(cx, bladeBaseY);
+      ctx.lineTo(cx, coilCy + coilR * 0.4);
+      for (let a = 0; a <= 28; a++) {
+        const t = a / 28;
+        const theta = t * Math.PI * 2.8;
+        const rr = coilR * (1 - t * 0.68);
+        const px = coilCx - Math.cos(theta) * rr;
+        const py = coilCy - Math.sin(theta) * rr;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      for (let p = 0; p < pairs; p++) {
+        const tp = p / pairs;
+        const py = bladeBaseY - tp * lenPx * 0.56;
+        const subL = lenPx * 0.22 * (1 - tp * 0.55);
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(cx, py);
+          ctx.rotate(dir * 1.15);
+          paintLeafBladeVisual(ctx, leaf, 0, 0, subL, 0.7);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    } else {
+      paintLeafBladeVisual(ctx, leaf, cx, bladeBaseY, lenPx * 0.78, 1.0);
+      ctx.save();
+      ctx.strokeStyle = leaf.colorVein || '#c084fc';
+      ctx.lineWidth = Math.max(1.5, w * 0.02);
+      ctx.beginPath();
+      for (let a = 0; a <= 24; a++) {
+        const t = a / 24;
+        const th = t * Math.PI * 2.6;
+        const rr = lenPx * 0.18 * (1 - t * 0.72);
+        const px = cx + Math.sin(th) * rr;
+        const py = bladeBaseY - lenPx * 0.72 - Math.cos(th) * rr;
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else {
+    paintLeafBladeVisual(ctx, leaf, cx, bladeBaseY, lenPx, 1.0);
+  }
+
+  if (leaf.isPeltateRound && (leaf.rimLift || 0) > 0.25) {
+    // Concentric raised bowl rim highlight
+    const rimR = lenPx * 0.34;
+    ctx.save();
+    ctx.strokeStyle = leaf.colorVein || '#38bdf8';
+    ctx.lineWidth = Math.max(1.6, w * 0.022);
+    ctx.beginPath();
+    ctx.ellipse(cx, bladeBaseY - lenPx * 0.5, rimR * 0.92, rimR * 0.85, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (Math.round(leaf.radialWings || 1) > 1 && !(leaf.pitcherHollow || 0)) {
+    const wings = Math.min(6, Math.round(leaf.radialWings || 1));
+    ctx.save();
+    for (let i = 1; i < wings; i++) {
+      ctx.save();
+      ctx.translate(cx, bladeBaseY);
+      ctx.scale(Math.max(0.32, 1 - i * 0.22), 0.96);
+      ctx.rotate((i % 2 === 0 ? 1 : -1) * 0.28);
+      paintLeafBladeVisual(ctx, leaf, 0, 0, lenPx * 0.95, 0.78);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  if (kelp === 'vesicles' || kelp === 'both') {
+    // Basal flotation pneumatocyst bladder(s)
+    ctx.save();
+    ctx.fillStyle = leaf.colorEdge || '#38bdf8';
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, bladeBaseY, Math.max(3.5, w * 0.055), Math.max(5, h * 0.068), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function renderLeafPreviewDataUrl(leaf: CustomLeafDesign, size = 96): string {
@@ -1770,7 +2193,7 @@ export function renderLeafPreviewDataUrl(leaf: CustomLeafDesign, size = 96): str
   const polarKey = leaf.polarContourMultipliers
     ? leaf.polarContourMultipliers.map((m) => `${m.left.toFixed(2)},${m.right.toFixed(2)}`).join('|')
     : '';
-  const cacheKey = `${leaf.id}:${size}:${leaf.shaderStyle}:${leaf.marginStyle}:${leaf.venation}:${leaf.compoundMode}:${leaf.symmetric ? 1 : 0}:${leaf.isNeedleSpray ? 1 : 0}:${leaf.lobeCount}:${leaf.leafletPairs}:${leaf.colorBase}:${leaf.colorTip}:${leaf.colorVein}:${leaf.colorEdge}:${leaf.colorVariegation}:${leaf.thickness.toFixed(2)}:${leaf.aspectRatio.toFixed(2)}:${leaf.fenestrationCount}:${leaf.profile.map((p) => `${p.left.toFixed(2)},${p.right.toFixed(2)}`).join('|')}:${polarKey}`;
+  const cacheKey = `${leaf.id}:${size}:${leaf.shaderStyle}:${leaf.marginStyle}:${leaf.venation}:${leaf.compoundMode}:${leaf.symmetric ? 1 : 0}:${leaf.isNeedleSpray ? 1 : 0}:${leaf.isPeltateRound ? 1 : 0}:${leaf.spiralCurl || 0}:${leaf.radialWings || 1}:${leaf.pitcherHollow || 0}:${leaf.rimLift || 0}:${resolveLeafKelpMode(leaf)}:${leaf.lobeCount}:${leaf.leafletPairs}:${leaf.colorBase}:${leaf.colorTip}:${leaf.colorVein}:${leaf.colorEdge}:${leaf.colorVariegation}:${leaf.thickness.toFixed(2)}:${leaf.aspectRatio.toFixed(2)}:${leaf.fenestrationCount}:${leaf.profile.map((p) => `${p.left.toFixed(2)},${p.right.toFixed(2)}`).join('|')}:${polarKey}`;
   const hit = LEAF_PREVIEW_CACHE.get(cacheKey);
   if (hit) return hit;
 
@@ -1788,4 +2211,503 @@ export function renderLeafPreviewDataUrl(leaf: CustomLeafDesign, size = 96): str
   }
   LEAF_PREVIEW_CACHE.set(cacheKey, url);
   return url;
+}
+
+function hexToHsl(hex: string): [number, number, number] {
+  const c = (hex || '#228b22').replace('#', '').trim();
+  const full = c.length === 3 ? c.split('').map((ch) => ch + ch).join('') : c.padEnd(6, '0');
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) * 0.5;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  return [h, s, l];
+}
+
+function hslToHexColor(h: number, s: number, l: number): string {
+  const hue = ((h % 1) + 1) % 1;
+  const sat = Math.max(0, Math.min(1, s));
+  const lit = Math.max(0, Math.min(1, l));
+  const q = lit < 0.5 ? lit * (1 + sat) : lit + sat - lit * sat;
+  const p = 2 * lit - q;
+  const hue2rgb = (t0: number) => {
+    let t = t0;
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  const toHex = (x: number) =>
+    Math.round(Math.max(0, Math.min(255, x * 255)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(hue2rgb(hue + 1 / 3))}${toHex(hue2rgb(hue))}${toHex(hue2rgb(hue - 1 / 3))}`;
+}
+
+function blendHexHsl(hexA: string, hexB: string, t: number, hueJitter = 0): string {
+  const [h1, s1, l1] = hexToHsl(hexA);
+  const [h2, s2, l2] = hexToHsl(hexB);
+  let dh = h2 - h1;
+  if (dh > 0.5) dh -= 1;
+  if (dh < -0.5) dh += 1;
+  const h = h1 + dh * t + hueJitter;
+  const s = s1 + (s2 - s1) * t;
+  const l = l1 + (l2 - l1) * t;
+  return hslToHexColor(h, s, l);
+}
+
+function sampleRawProfileSide(
+  leaf: CustomLeafDesign,
+  idx: number,
+  v: number,
+  side: 'left' | 'right'
+): number {
+  const pts = leaf.profile && leaf.profile.length > 0 ? leaf.profile : createDefaultProfilePoints();
+  if (idx < pts.length && Math.abs(pts[idx].v - v) < 0.02) {
+    const raw = side === 'left' ? pts[idx].left : pts[idx].right;
+    return Number.isFinite(raw) ? raw : 0.4;
+  }
+  let lo = pts[0];
+  let hi = pts[pts.length - 1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (v >= pts[i].v && v <= pts[i + 1].v) {
+      lo = pts[i];
+      hi = pts[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(0.0001, hi.v - lo.v);
+  const t = Math.max(0, Math.min(1, (v - lo.v) / span));
+  const a = side === 'left' ? lo.left : lo.right;
+  const b = side === 'left' ? hi.left : hi.right;
+  return a + (b - a) * t;
+}
+
+function enforceVibrantHslColor(
+  hex: string,
+  minSat: number,
+  minLit: number,
+  maxLit: number
+): string {
+  const [h, s, l] = hexToHsl(hex);
+  const nextS = Math.max(minSat, Math.min(0.95, s));
+  const nextL = Math.max(minLit, Math.min(maxLit, l));
+  return hslToHexColor(h, nextS, nextL);
+}
+
+type LeafArchetypeKind =
+  | 'pitcher'
+  | 'peltate_bowl'
+  | 'kelp_ribbon'
+  | 'spiral_fiddlehead'
+  | 'multi_wing'
+  | 'terrestrial';
+
+function detectLeafArchetype(leaf: CustomLeafDesign): LeafArchetypeKind {
+  if ((leaf.pitcherHollow ?? 0) >= 0.45) return 'pitcher';
+  if (leaf.isPeltateRound) return 'peltate_bowl';
+  if (resolveLeafKelpMode(leaf) !== 'none') return 'kelp_ribbon';
+  if ((leaf.spiralCurl ?? 0) >= 0.4) return 'spiral_fiddlehead';
+  if ((leaf.radialWings ?? 1) >= 3) return 'multi_wing';
+  return 'terrestrial';
+}
+
+/**
+ * Generates an organic hybrid CustomLeafDesign by picking coherent parent presets
+ * exclusively from the active category/pool, interpolating raw control profiles (without
+ * double-baked teeth), and applying dominant 3D archetype crossover + vibrant HSL synthesis.
+ */
+export function mixLeafPresetsFromPool(
+  pool: CustomLeafDesign[],
+  categoryFallback?: CustomLeafDesign['category'],
+  options?: {
+    activeCategoryHint?: CustomLeafDesign['category'];
+    currentLeaf?: CustomLeafDesign | null;
+  }
+): CustomLeafDesign {
+  const rawCandidates = pool.length > 0 ? pool : LEAF_LIBRARY_PRESETS;
+
+  // Step 1: Coherent morphological clade filtering when mixed across 'all'
+  let candidates = rawCandidates;
+  const uniqueCats = Array.from(new Set(rawCandidates.map((c) => c.category)));
+  if (uniqueCats.length > 1) {
+    const hintCat = options?.activeCategoryHint || categoryFallback;
+    if (hintCat && rawCandidates.filter((c) => c.category === hintCat).length >= 2) {
+      candidates = rawCandidates.filter((c) => c.category === hintCat);
+    } else {
+      const broadleafCats = new Set<CustomLeafDesign['category']>([
+        'temperate',
+        'lobed_special',
+        'tropical_compound',
+        'succulent_fleshy',
+      ]);
+      const clades: CustomLeafDesign[][] = [];
+      uniqueCats.forEach((cat) => {
+        if (!broadleafCats.has(cat)) {
+          const group = rawCandidates.filter((c) => c.category === cat);
+          if (group.length >= 2) clades.push(group);
+        }
+      });
+      const broadleafGroup = rawCandidates.filter((c) => broadleafCats.has(c.category));
+      if (broadleafGroup.length >= 2) clades.push(broadleafGroup);
+      if (clades.length > 0) {
+        const currentCat = options?.currentLeaf?.category;
+        const weights = clades.map((grp) => {
+          const hasCur = Boolean(currentCat && grp.some((c) => c.category === currentCat));
+          return clades.length > 1 && hasCur ? grp.length * 0.35 : grp.length;
+        });
+        const totalW = weights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * totalW;
+        let picked = clades[0];
+        for (let i = 0; i < clades.length; i++) {
+          r -= weights[i];
+          if (r <= 0) {
+            picked = clades[i];
+            break;
+          }
+        }
+        candidates = picked;
+      }
+    }
+  }
+
+  // Filter out near-identical current leaf from host selection when alternatives exist
+  const currentId = options?.currentLeaf?.id;
+  const currentArch = options?.currentLeaf ? detectLeafArchetype(options.currentLeaf) : null;
+  const hostPool = candidates.filter((c) => c.id !== currentId);
+  const altArchPool = currentArch
+    ? hostPool.filter((c) => detectLeafArchetype(c) !== currentArch)
+    : hostPool;
+
+  const isAlienPool = candidates.some((c) => c.category === 'marine_algae_prehistoric_alien');
+  let pArch: CustomLeafDesign;
+  if (isAlienPool && altArchPool.length > 0) {
+    // Cycle cleanly across distinct alien 3D archetypes on every mix
+    pArch = altArchPool[Math.floor(Math.random() * altArchPool.length)];
+  } else if (hostPool.length > 0) {
+    pArch = hostPool[Math.floor(Math.random() * hostPool.length)];
+  } else {
+    pArch = candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  // Pick compatible donor & accent parents from candidates
+  const donorPool = candidates.filter((c) => c.id !== pArch.id);
+  const compatibleDonorPool =
+    pArch.isNeedleSpray
+      ? donorPool.filter((c) => c.isNeedleSpray || c.category === pArch.category)
+      : donorPool.filter((c) => !c.isNeedleSpray);
+  const activeDonorPool = compatibleDonorPool.length > 0 ? compatibleDonorPool : donorPool;
+  const pDonor =
+    activeDonorPool.length > 0
+      ? activeDonorPool[Math.floor(Math.random() * activeDonorPool.length)]
+      : pArch;
+  const accentPool = activeDonorPool.filter((c) => c.id !== pDonor.id);
+  const pAccent =
+    accentPool.length > 0 && Math.random() > 0.45
+      ? accentPool[Math.floor(Math.random() * accentPool.length)]
+      : pDonor;
+
+  const parents = pAccent.id !== pDonor.id ? [pArch, pDonor, pAccent] : [pArch, pDonor];
+
+  // Single-parent mutation fallback if only 1 preset exists
+  if (candidates.length === 1) {
+    const p = candidates[0];
+    return {
+      ...DEFAULT_CUSTOM_LEAF_DESIGN,
+      ...p,
+      id: `leaf_hybrid_${Date.now()}_${Math.floor(Math.random() * 900)}`,
+      isBuiltin: false,
+      name: `Híbrido ${p.name.split(' ')[0]} #${Math.floor(Math.random() * 90 + 10)}`,
+      aspectRatio: Number(Math.max(0.16, Math.min(1.4, p.aspectRatio * (0.85 + Math.random() * 0.3))).toFixed(2)),
+      archBend: Number(Math.max(-0.45, Math.min(1.0, p.archBend + (Math.random() - 0.5) * 0.25)).toFixed(2)),
+      twistDeg: Math.round(p.twistDeg + (Math.random() - 0.5) * 24),
+      spiralCurl: p.spiralCurl ? Number(Math.min(0.98, Math.max(0.55, p.spiralCurl + (Math.random() - 0.5) * 0.22)).toFixed(2)) : 0,
+      colorBase: enforceVibrantHslColor(blendHexHsl(p.colorBase, p.colorBase, 0, (Math.random() - 0.5) * 0.08), 0.4, 0.14, 0.48),
+      colorTip: enforceVibrantHslColor(blendHexHsl(p.colorTip, p.colorTip, 0, (Math.random() - 0.5) * 0.08), 0.5, 0.38, 0.72),
+    };
+  }
+
+  // Raw profile interpolation (NEVER sampleLeafSideWidth, avoiding double-baked serration teeth!)
+  const wArch = 0.6 + Math.random() * 0.16;
+  const rawPts = createDefaultProfilePoints().map((pt, idx) => {
+    if (idx === 8) return { v: pt.v, left: 0, right: 0 };
+    const rA = sampleRawProfileSide(pArch, idx, pt.v, 'right');
+    const lA = sampleRawProfileSide(pArch, idx, pt.v, 'left');
+    const rB = pDonor.isNeedleSpray ? rA : sampleRawProfileSide(pDonor, idx, pt.v, 'right');
+    const lB = pDonor.isNeedleSpray ? lA : sampleRawProfileSide(pDonor, idx, pt.v, 'left');
+    const organicJitter = 0.94 + Math.random() * 0.12;
+    const r = Math.max(0.04, Math.min(1.08, (rA * wArch + rB * (1 - wArch)) * organicJitter));
+    const l = Math.max(0.04, Math.min(1.08, (lA * wArch + lB * (1 - wArch)) * organicJitter));
+    return {
+      v: pt.v,
+      left: Number(l.toFixed(3)),
+      right: Number(r.toFixed(3)),
+    };
+  });
+  // Light 3-point relaxation on interior nodes so raw blade contour stays sleek
+  const profile: LeafProfilePoint[] = rawPts.map((pt, idx) => {
+    if (idx <= 0 || idx >= 8) return pt;
+    const prevP = rawPts[idx - 1];
+    const nextP = rawPts[idx + 1];
+    const smoothR = pt.right * 0.72 + (prevP.right + nextP.right) * 0.14;
+    const smoothL = pt.left * 0.72 + (prevP.left + nextP.left) * 0.14;
+    return {
+      v: pt.v,
+      left: Number(smoothL.toFixed(3)),
+      right: Number(smoothR.toFixed(3)),
+    };
+  });
+
+  // Dominant 3D Archetype Genetic Crossover
+  const archKind = detectLeafArchetype(pArch);
+  const donorArch = detectLeafArchetype(pDonor);
+  const resolvedCategory = categoryFallback || pArch.category;
+
+  let aspectRatio = Number((pArch.aspectRatio * 0.7 + pDonor.aspectRatio * 0.3).toFixed(2));
+  let compoundMode = pArch.compoundMode;
+  let leafletPairs = pArch.leafletPairs;
+  let attachAngleDeg = pArch.attachAngleDeg;
+  let isPalmateStar = pArch.isPalmateStar;
+  let isFanNotched = pArch.isFanNotched;
+  let isPeltateRound = pArch.isPeltateRound;
+  let isNeedleSpray = pArch.isNeedleSpray;
+  let lobeCount = pArch.lobeCount;
+  let fenestrationCount = pArch.fenestrationCount;
+  let fenestrationDepth = pArch.fenestrationDepth;
+  let archBend = pArch.archBend;
+  let crossCup = pArch.crossCup;
+  let twistDeg = pArch.twistDeg;
+  let marginWave = pArch.marginWave;
+  let pitcherHollow = 0;
+  let rimLift = 0;
+  let spiralCurl = 0;
+  let radialWings = 1;
+  let kelpMode: LeafKelpMode = 'none';
+
+  // Safe margin crossover compatible with archetype
+  let marginStyle: LeafMarginStyle = Math.random() < 0.55 ? pDonor.marginStyle : pArch.marginStyle;
+  let marginDepth = Number(Math.max(0.05, Math.min(0.45, (pArch.marginDepth * 0.5 + pDonor.marginDepth * 0.5))).toFixed(2));
+  let marginFrequency = Math.max(4, Math.min(14, Math.round((pArch.marginFrequency + pDonor.marginFrequency) * 0.5)));
+
+  if (archKind === 'pitcher') {
+    pitcherHollow = Number((0.8 + Math.random() * 0.2).toFixed(2));
+    rimLift = Number((0.15 + Math.random() * 0.3).toFixed(2));
+    aspectRatio = Number((0.42 + Math.random() * 0.3).toFixed(2));
+    compoundMode = 'simple';
+    isPalmateStar = false;
+    isFanNotched = false;
+    isPeltateRound = false;
+    isNeedleSpray = false;
+    fenestrationCount = 0;
+    archBend = Number((-0.1 + Math.random() * 0.28).toFixed(2));
+    crossCup = 0;
+    twistDeg = Math.round((Math.random() - 0.5) * 28);
+    marginWave = Number((0.12 + Math.random() * 0.28).toFixed(2));
+    if (marginStyle === 'spiny_dentate' || marginStyle === 'acutely_lobed') {
+      marginStyle = 'undulate';
+    }
+    marginDepth = Number(Math.min(0.24, marginDepth).toFixed(2));
+  } else if (archKind === 'peltate_bowl') {
+    isPeltateRound = true;
+    rimLift = Number((0.55 + Math.random() * 0.41).toFixed(2));
+    aspectRatio = Number((0.86 + Math.random() * 0.22).toFixed(2));
+    compoundMode = 'simple';
+    isPalmateStar = false;
+    isFanNotched = false;
+    isNeedleSpray = false;
+    fenestrationCount = 0;
+    archBend = Number((0.02 + Math.random() * 0.16).toFixed(2));
+    crossCup = 0;
+    twistDeg = 0;
+    marginWave = Number((0.18 + Math.random() * 0.36).toFixed(2));
+    if (marginStyle === 'acutely_lobed' || marginStyle === 'doubly_serrated') {
+      marginStyle = 'undulate';
+    }
+    marginDepth = Number(Math.min(0.28, marginDepth).toFixed(2));
+  } else if (archKind === 'kelp_ribbon') {
+    const pKelp = resolveLeafKelpMode(pArch);
+    const dKelp = resolveLeafKelpMode(pDonor);
+    kelpMode =
+      pKelp !== dKelp && dKelp !== 'none'
+        ? 'both'
+        : Math.random() < 0.45
+        ? 'both'
+        : pKelp !== 'none'
+        ? pKelp
+        : 'vesicles';
+    compoundMode = 'simple';
+    isPalmateStar = false;
+    isFanNotched = false;
+    isPeltateRound = false;
+    isNeedleSpray = false;
+    fenestrationCount = 0;
+    aspectRatio = Number((0.18 + Math.random() * 0.16).toFixed(2));
+    marginWave = Number((0.54 + Math.random() * 0.36).toFixed(2));
+    archBend = Number((0.16 + Math.random() * 0.32).toFixed(2));
+    twistDeg = Math.round((Math.random() > 0.5 ? 1 : -1) * (16 + Math.random() * 32));
+    radialWings =
+      kelpMode === 'vesicles' && (donorArch === 'multi_wing' || Math.random() < 0.28)
+        ? 3
+        : 1;
+    if (marginStyle === 'spiny_dentate') marginStyle = 'undulate';
+  } else if (archKind === 'spiral_fiddlehead') {
+    spiralCurl = Number((0.68 + Math.random() * 0.28).toFixed(2));
+    isPeltateRound = false;
+    isFanNotched = false;
+    isNeedleSpray = false;
+    fenestrationCount = 0;
+    if (pArch.compoundMode === 'pinnate_compound') {
+      compoundMode = 'pinnate_compound';
+      leafletPairs = Math.max(5, Math.min(11, pArch.leafletPairs + Math.round((Math.random() - 0.5) * 4)));
+      attachAngleDeg = Math.max(36, Math.min(72, pArch.attachAngleDeg));
+      radialWings = 1;
+    } else {
+      compoundMode = 'simple';
+      aspectRatio = Number((0.22 + Math.random() * 0.22).toFixed(2));
+      radialWings = donorArch === 'multi_wing' && Math.random() < 0.45 ? (Math.random() < 0.5 ? 3 : 4) : 1;
+    }
+    archBend = Number((0.12 + Math.random() * 0.26).toFixed(2));
+    twistDeg = Math.round((Math.random() - 0.5) * 32);
+    marginWave = Number((0.15 + Math.random() * 0.35).toFixed(2));
+  } else if (archKind === 'multi_wing') {
+    const allowedWings = [3, 4, 5, 6];
+    radialWings = allowedWings[Math.floor(Math.random() * allowedWings.length)];
+    compoundMode = 'simple';
+    isPalmateStar = false;
+    isFanNotched = false;
+    isPeltateRound = false;
+    isNeedleSpray = false;
+    fenestrationCount = 0;
+    aspectRatio = Number((0.28 + Math.random() * 0.28).toFixed(2));
+    spiralCurl = donorArch === 'spiral_fiddlehead' && Math.random() < 0.45
+      ? Number((0.5 + Math.random() * 0.35).toFixed(2))
+      : 0;
+    archBend = Number((0.08 + Math.random() * 0.35).toFixed(2));
+    crossCup = Number((0.15 + Math.random() * 0.35).toFixed(2));
+    twistDeg = Math.round((Math.random() - 0.5) * 70);
+    marginWave = Number((0.2 + Math.random() * 0.48).toFixed(2));
+  } else {
+    // Terrestrial / standard botanical leaves
+    aspectRatio = Number(Math.max(0.16, Math.min(1.3, aspectRatio)).toFixed(2));
+    if (compoundMode !== 'simple') {
+      leafletPairs = Math.max(
+        2,
+        Math.min(12, Math.round((pArch.leafletPairs + (pDonor.compoundMode !== 'simple' ? pDonor.leafletPairs : pArch.leafletPairs)) * 0.5 + (Math.random() - 0.5) * 2))
+      );
+      attachAngleDeg = Math.max(22, Math.min(78, Math.round(pArch.attachAngleDeg * 0.65 + pDonor.attachAngleDeg * 0.35)));
+    }
+    if (compoundMode === 'simple' && !isNeedleSpray) {
+      fenestrationCount =
+        pArch.fenestrationCount > 0 || (pDonor.fenestrationCount > 0 && Math.random() < 0.5)
+          ? Math.max(3, Math.min(7, Math.max(pArch.fenestrationCount, pDonor.fenestrationCount)))
+          : 0;
+      fenestrationDepth = fenestrationCount > 0
+        ? Number(Math.max(0.35, Math.min(0.85, Math.max(pArch.fenestrationDepth, pDonor.fenestrationDepth))).toFixed(2))
+        : 0;
+    } else {
+      fenestrationCount = 0;
+      fenestrationDepth = 0;
+    }
+    lobeCount = Math.max(3, Math.min(11, Math.round((pArch.lobeCount + pDonor.lobeCount) * 0.5)));
+    archBend = Number(Math.max(-0.35, Math.min(0.85, pArch.archBend * 0.65 + pDonor.archBend * 0.35 + (Math.random() - 0.5) * 0.14)).toFixed(2));
+    crossCup = Number(Math.max(-0.25, Math.min(0.7, pArch.crossCup * 0.65 + pDonor.crossCup * 0.35)).toFixed(2));
+    twistDeg = Math.max(-50, Math.min(50, Math.round(pArch.twistDeg * 0.6 + pDonor.twistDeg * 0.4 + (Math.random() - 0.5) * 14)));
+    marginWave = Number(Math.max(0, Math.min(0.85, pArch.marginWave * 0.6 + pDonor.marginWave * 0.4)).toFixed(2));
+  }
+
+  // Vibrant botanical / xenobotanical color synthesis (never muddy low-sat gray-brown)
+  const isAlienShader =
+    resolvedCategory === 'marine_algae_prehistoric_alien' ||
+    ['biolum_spores', 'abyssal_jelly', 'metallic_chitin', 'neon_veins'].includes(pDonor.shaderStyle) ||
+    ['biolum_spores', 'abyssal_jelly', 'metallic_chitin', 'neon_veins'].includes(pArch.shaderStyle);
+  const minSatBase = isAlienShader ? 0.52 : 0.34;
+  const minSatTip = isAlienShader ? 0.58 : 0.4;
+  const hueShift = (Math.random() - 0.5) * 0.08;
+
+  const rawBase = blendHexHsl(pArch.colorBase, pDonor.colorBase, 0.35 + Math.random() * 0.25, hueShift);
+  const rawTip = blendHexHsl(pDonor.colorTip, pAccent.colorTip, 0.35 + Math.random() * 0.25, hueShift * 0.8);
+  const colorBase = enforceVibrantHslColor(rawBase, minSatBase, isAlienShader ? 0.16 : 0.14, 0.44);
+  let colorTip = enforceVibrantHslColor(rawTip, minSatTip, isAlienShader ? 0.42 : 0.36, 0.72);
+  // Guarantee tonal gradient between base and tip so blade has clear depth
+  const [hB, , lB] = hexToHsl(colorBase);
+  const [hT, sT, lT] = hexToHsl(colorTip);
+  if (Math.abs(lT - lB) < 0.14) {
+    colorTip = hslToHexColor(hT || hB + 0.04, Math.max(minSatTip, sT), Math.min(0.76, lB + 0.22));
+  }
+
+  const rawVein = blendHexHsl(pDonor.colorVein, pAccent.colorVein, 0.45, -hueShift * 0.6);
+  const colorVein = enforceVibrantHslColor(rawVein, isAlienShader ? 0.68 : 0.45, 0.56, 0.86);
+  const rawEdge = blendHexHsl(pAccent.colorEdge, pDonor.colorEdge, 0.45, hueShift * 0.5);
+  const colorEdge = enforceVibrantHslColor(rawEdge, minSatTip, 0.44, 0.8);
+  const rawVar = blendHexHsl(pAccent.colorVariegation, pArch.colorVariegation, 0.5, 0);
+  const colorVariegation = enforceVibrantHslColor(rawVar, 0.4, 0.62, 0.9);
+
+  const venation = Math.random() < 0.5 ? pDonor.venation : pArch.venation;
+  const shaderStyle = Math.random() < 0.55 ? pDonor.shaderStyle : pArch.shaderStyle;
+  const glossy = Number(Math.max(0.12, Math.min(0.95, pArch.glossiness * 0.5 + pDonor.glossiness * 0.5)).toFixed(2));
+  const translucency = Number(Math.max(0.08, Math.min(0.9, pArch.translucency * 0.5 + pDonor.translucency * 0.5)).toFixed(2));
+  const thickness = Number(Math.max(0.05, Math.min(0.75, pArch.thickness * 0.6 + pDonor.thickness * 0.4)).toFixed(2));
+
+  const shortA = pArch.name.split(' ')[0];
+  const shortB = pDonor.name.split(' ').slice(-1)[0];
+
+  return {
+    ...DEFAULT_CUSTOM_LEAF_DESIGN,
+    id: `leaf_hybrid_${Date.now()}_${Math.floor(Math.random() * 900)}`,
+    name: `Híbrido ${shortA} × ${shortB}`,
+    category: resolvedCategory,
+    description: `Híbrido botánico generado combinando ${parents.map((p) => p.name).join(' + ')}.`,
+    isBuiltin: false,
+    symmetric: pArch.symmetric && pDonor.symmetric,
+    profile,
+    aspectRatio,
+    asymmetry: Number(((pArch.asymmetry * 0.6 + pDonor.asymmetry * 0.4)).toFixed(2)),
+    petioleLength: Number(Math.max(0.06, Math.min(0.32, pArch.petioleLength * 0.7 + pDonor.petioleLength * 0.3)).toFixed(2)),
+    marginStyle,
+    marginDepth,
+    marginFrequency,
+    lobeCount,
+    isPalmateStar,
+    isFanNotched,
+    isPeltateRound,
+    isNeedleSpray,
+    fenestrationCount,
+    fenestrationDepth,
+    compoundMode,
+    leafletPairs,
+    attachAngleDeg,
+    archBend,
+    crossCup,
+    twistDeg,
+    marginWave,
+    thickness,
+    venation,
+    shaderStyle,
+    colorBase,
+    colorTip,
+    colorVein,
+    colorEdge,
+    colorVariegation,
+    colorVariation: Number((0.18 + Math.random() * 0.24).toFixed(2)),
+    glossiness: glossy,
+    translucency,
+    spiralCurl,
+    radialWings,
+    pitcherHollow,
+    rimLift,
+    kelpMode,
+  };
 }

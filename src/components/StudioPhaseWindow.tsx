@@ -8,7 +8,8 @@ export type WorkspacePhase =
   | 'vines'
   | 'shaders'
   | 'scene'
-  | 'library';
+  | 'library'
+  | 'parts';
 
 export const WORKSPACE_PHASE_ORDER: WorkspacePhase[] = [
   'catalog',
@@ -94,6 +95,14 @@ export const PHASE_META: Record<WorkspacePhase, PhaseMeta> = {
     subtitle: 'Tus modelos guardados, partes modulares y hojas propias',
     badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
     borderAccent: 'border-amber-400/50',
+  },
+  parts: {
+    shortLabel: 'Taller 3D',
+    icon: '🧩',
+    title: 'Taller de piezas botánicas 3D',
+    subtitle: 'Genera, modifica y guarda piezas para el visor',
+    badgeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
+    borderAccent: 'border-cyan-400/50',
   },
 };
 

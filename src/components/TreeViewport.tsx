@@ -23,6 +23,7 @@ import {
   STUDIO_LIGHTING_PRESETS,
 } from '../types/botany';
 import { generateProceduralTree, buildBotanicalMaterials } from '../engine/treeGenerator';
+import { ensureBotanicalAoUv2 } from '../engine/tree/botanicalMaterials';
 import { generateEcosystemBaseGroup } from '../engine/ecosystemBaseGenerator';
 import { ResolvedSculptLimb } from '../engine/sculptTreeBuilder';
 import { bakeGlbWindWeightsOnObject } from '../engine/leafCardBaker';
@@ -34,258 +35,35 @@ import {
   HDRI_ENVIRONMENT_META,
 } from '../engine/proceduralHdriEnvironments';
 import { RenderViewMode, applyRenderViewMode, bakeCanopyAOAndColorVariation, CanopyAOResult } from '../engine/canopyAOBaker';
+import { METERS_PER_THREE_UNIT } from '../utils/metricUnits';
+import type {
+  CameraPreset,
+  CaptureReadyInfo,
+  FreehandToolMode,
+  TreeViewportHandle,
+  TreeViewportProps,
+  ViewportHitPart,
+} from './treeViewportTypes';
+import {
+  createCompassRoseTexture,
+  createContactShadowTexture,
+  createHumanScaleReference,
+  createProceduralBotanicalEnvironment,
+} from './viewportEnvironment';
+import { handleShaderDrop } from './viewportInteractions';
 
-export type CameraPreset = 'overview' | 'front' | 'crown' | 'trunk' | 'top';
-export type ViewportHitPart = 'trunk' | 'canopy' | 'roots' | 'ecosystem_base';
-export type FreehandToolMode =
-  | 'none'
-  | 'spline_draw'
-  | 'trim_brush'
-  | 'ivy_seed'
-  | 'sculpt_trunk'
-  | 'sculpt_branch'
-  | 'sculpt_root'
-  | 'sculpt_edit'
-  | 'wood_knot'
-  | 'surface_sculpt'
-  | 'paint_detail';
-
-export interface TreeViewportHandle {
-  computeCanopyAO: (strength?: number, variation?: number) => CanopyAOResult | null;
-  setRenderViewMode: (mode: RenderViewMode) => void;
-  exportGLB: () => void;
-  exportOBJ: () => void;
-  captureSnapshot: () => void;
-  captureThumbnail: (width?: number, height?: number) => string;
-  setCameraPreset: (preset: CameraPreset) => void;
-  optimizeTreeMesh: (options?: OptimizeBotanicalOptions) => Promise<OptimizationStats | null>;
-}
-
-export interface CaptureReadyInfo {
-  presetId: string;
-  speciesFound: boolean;
-  stats: MeshStats;
-  timestamp: number;
-}
-
-declare global {
-  interface Window {
-    __ARBOREA_CAPTURE_READY__?: boolean;
-    __ARBOREA_CAPTURE_INFO__?: CaptureReadyInfo;
-  }
-}
-
-interface TreeViewportProps {
-  renderViewMode?: RenderViewMode;
-  onRenderViewModeChange?: (mode: RenderViewMode) => void;
-  params: TreeParams;
-  quality: QualitySettings;
-  onStatsUpdate: (stats: MeshStats) => void;
-  onPartClick?: (part: ViewportHitPart) => void;
-  selectedPart?: ViewportHitPart | null;
-  onBackgroundClick?: () => void;
-  freehandTool?: FreehandToolMode;
-  trimBrushRadiusM?: number;
-  onFreehandSplineChange?: (pts: FreehandSplinePoint[]) => void;
-  onAddTrimSphere?: (sp: TrimmedPruneSphere) => void;
-  onAddIvySeedPoint?: (pt: IvySeedPoint) => void;
-  onAddWoodKnot?: (knot: ManualWoodKnot) => void;
-  onRemoveWoodKnot?: (knotId: string) => void;
-  selectedSculptLimbId?: string | null;
-  sculptFocusActiveLimbOnly?: boolean;
-  sculptBrushRadius?: number;
-  onAddSculptLimb?: (limb: SculptLimbNode) => void;
-  onSelectSculptLimb?: (limbId: string | null) => void;
-  onUpdateSculptLimbPoint?: (
-    limbId: string,
-    pointIndex: number,
-    pos: SculptControlPoint,
-    isFinal: boolean
-  ) => void;
-  isCanvasBlank?: boolean;
-  cacheVersion?: number;
-  captureMode?: boolean;
-  requestedSpeciesFound?: boolean;
-  onDropShader?: (
-    hitPart: ViewportHitPart | null,
-    shaderKind: string,
-    shaderId: string
-  ) => void;
-  selectedProceduralBranchId?: string | null;
-  proceduralBranchPickMode?: boolean;
-  onSelectProceduralBranch?: (nodeId: string | null) => void;
-  onProceduralBranchNodesReady?: (nodes: ProceduralBranchNodeInfo[]) => void;
-  surfaceSculptMode?: SurfaceSculptMode;
-  surfaceSculptRadius?: number;
-  surfaceSculptFalloff?: number;
-  surfaceSculptStrength?: number;
-  onAddSurfaceSculptStamp?: (stamp: SurfaceSculptStamp) => void;
-  onAddLocalDetailZone?: (zone: LocalDetailZone) => void;
-}
+export { createProceduralBotanicalEnvironment } from './viewportEnvironment';
+export type {
+  CameraPreset,
+  CaptureReadyInfo,
+  FreehandToolMode,
+  TreeViewportHandle,
+  TreeViewportProps,
+  ViewportHitPart,
+} from './treeViewportTypes';
 
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
-
-function createContactShadowTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.05, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
-  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.25)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Generates a Studio Compass Rose & Metric Polar Grid on HTML5 Canvas
- */
-function createCompassRoseTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = size * 0.46;
-
-  ctx.clearRect(0, 0, size, size);
-
-  // Concentric distance rings (2m, 4m, 6m, 8m)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-  ctx.lineWidth = 2;
-  for (let r = 1; r <= 4; r++) {
-    const rad = (r / 4) * maxR;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Degree ticks around outer compass ring
-  for (let deg = 0; deg < 360; deg += 15) {
-    const ang = (deg * Math.PI) / 180;
-    const isMajor = deg % 90 === 0;
-    const isMed = deg % 45 === 0;
-    const rIn = maxR * (isMajor ? 0.91 : isMed ? 0.94 : 0.965);
-    ctx.strokeStyle = isMajor ? 'rgba(52, 211, 153, 0.75)' : 'rgba(148, 163, 184, 0.35)';
-    ctx.lineWidth = isMajor ? 3 : 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
-    ctx.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
-    ctx.stroke();
-  }
-
-  // Crosshair axes
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(cx - maxR, cy);
-  ctx.lineTo(cx + maxR, cy);
-  ctx.moveTo(cx, cy - maxR);
-  ctx.lineTo(cx, cy + maxR);
-  ctx.stroke();
-
-  // Cardinal Labels (N, S, E, O)
-  ctx.font = 'bold 34px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  ctx.fillStyle = '#34d399';
-  ctx.fillText('N', cx, cy - maxR - 24);
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
-  ctx.fillText('S', cx, cy + maxR + 24);
-  ctx.fillText('E', cx + maxR + 24, cy);
-  ctx.fillText('O', cx - maxR - 24, cy);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
-  return tex;
-}
-
-function createHumanScaleReference(): THREE.Group {
-  const refGroup = new THREE.Group();
-  refGroup.name = 'HumanScaleReference_1_8m';
-  const mat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    roughness: 0.4,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.78,
-  });
-
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.88, 10), mat);
-  legs.position.y = 0.44;
-  refGroup.add(legs);
-
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.62, 10), mat);
-  torso.position.y = 1.19;
-  refGroup.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), mat);
-  head.position.y = 1.66;
-  refGroup.add(head);
-
-  const baseRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.28, 0.32, 24),
-    new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide })
-  );
-  baseRing.rotation.x = -Math.PI / 2;
-  baseRing.position.y = 0.02;
-  refGroup.add(baseRing);
-
-  refGroup.position.set(2.6, 0, 0.6);
-  return refGroup;
-}
-
-export function createProceduralBotanicalEnvironment(
-  renderer: THREE.WebGLRenderer,
-  skyHex = '#9ec5e8',
-  groundHex = '#5c6642',
-  sunHex = '#fff3db'
-): THREE.Texture {
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  pmremGenerator.compileEquirectangularShader();
-
-  const envScene = new THREE.Scene();
-
-  const skyUpper = new THREE.Mesh(
-    new THREE.SphereGeometry(60, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ color: skyHex, side: THREE.BackSide })
-  );
-  const groundLower = new THREE.Mesh(
-    new THREE.SphereGeometry(60, 32, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ color: groundHex, side: THREE.BackSide })
-  );
-  const sunDisc = new THREE.Mesh(
-    new THREE.SphereGeometry(4.5, 16, 16),
-    new THREE.MeshBasicMaterial({ color: sunHex })
-  );
-  sunDisc.position.set(30, 34, 30);
-
-  envScene.add(skyUpper);
-  envScene.add(groundLower);
-  envScene.add(sunDisc);
-
-  const renderTarget = pmremGenerator.fromScene(envScene, 0.04);
-
-  skyUpper.geometry.dispose();
-  (skyUpper.material as THREE.Material).dispose();
-  groundLower.geometry.dispose();
-  (groundLower.material as THREE.Material).dispose();
-  sunDisc.geometry.dispose();
-  (sunDisc.material as THREE.Material).dispose();
-  pmremGenerator.dispose();
-
-  return renderTarget.texture;
-}
 
 export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
   (
@@ -439,16 +217,50 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
     }
   }, [renderViewMode]);
 
-    const requestViewportRender = () => {
-      needsRenderRef.current = true;
-    };
+  const requestViewportRender = () => {
+    needsRenderRef.current = true;
+  };
+
+  const applyDisplayLayer = (group: THREE.Object3D, layer: 'all' | 'skeleton' | 'foliage' = 'all') => {
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const n = obj.name.toLowerCase();
+      const isWood =
+        obj.name === 'Trunk_And_Branches' ||
+        n.includes('trunk') ||
+        n.includes('root') ||
+        n.includes('branch');
+      obj.visible = isWood ? layer !== 'foliage' : layer !== 'skeleton';
+    });
+  };
+
+  useEffect(() => {
+    if (treeGroupRef.current) {
+      applyDisplayLayer(treeGroupRef.current, quality.displayLayer ?? 'all');
+      requestViewportRender();
+    }
+  }, [quality.displayLayer, ecoMetricsVersion]);
 
     const paramsRef = useRef(params);
     paramsRef.current = params;
     const qualityRef = useRef(quality);
     qualityRef.current = quality;
 
-    const lastFramedPresetRef = useRef<string>('');
+    const lastFramedStateRef = useRef<{
+      presetId: string;
+      isolatedMode: string;
+      engine: string;
+      height: number;
+      radius: number;
+      centerY: number;
+    }>({
+      presetId: '',
+      isolatedMode: 'none',
+      engine: '',
+      height: 0,
+      radius: 0,
+      centerY: 0,
+    });
     const treeBoundsRef = useRef<{
       height: number;
       radius: number;
@@ -461,7 +273,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       centerY: 3,
     });
 
-    const computeIdealCameraFrame = (preset: CameraPreset) => {
+    const computeIdealCameraFrame = (preset: CameraPreset, preserveUserAngle = false) => {
       const bounds = treeBoundsRef.current;
       const height = Number.isFinite(bounds.height) && bounds.height > 0 ? bounds.height : 4.5;
       const radius = Number.isFinite(bounds.radius) && bounds.radius > 0 ? bounds.radius : 2.2;
@@ -473,16 +285,31 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       const aspect = Math.max(0.5, cam?.aspect || 1.35);
       const hFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * aspect);
 
-      const requiredVertDist = (Math.max(height * 1.28, 3.2) * 0.5) / Math.tan(vFovRad * 0.5);
-      const requiredHorizDist = (Math.max(radius * 2.5, 3.2) * 0.5) / Math.tan(hFovRad * 0.5);
-      const dist = Math.max(requiredVertDist, requiredHorizDist);
+      const requiredVertDist = (Math.max(height * 1.28, 0.45) * 0.5) / Math.tan(vFovRad * 0.5);
+      const requiredHorizDist = (Math.max(radius * 2.38, 0.45) * 0.5) / Math.tan(hFovRad * 0.5);
+      const dist = Math.max(0.45, requiredVertDist, requiredHorizDist);
+
+      if (preserveUserAngle && cam && controlsRef.current) {
+        const viewDir = cam.position.clone().sub(controlsRef.current.target);
+        if (viewDir.lengthSq() > 1e-4) {
+          viewDir.normalize();
+          viewDir.y = THREE.MathUtils.clamp(viewDir.y, -0.05, 0.85);
+          viewDir.normalize();
+          _targetLookAt.set(centerX, centerY, centerZ);
+          _targetCamPos.copy(_targetLookAt).addScaledVector(viewDir, dist * 1.06);
+          camTransitionActiveRef.current = true;
+          needsRenderRef.current = true;
+          return;
+        }
+      }
 
       if (preset === 'overview') {
-        _targetCamPos.set(centerX + dist * 0.68, centerY + height * 0.12, centerZ + dist * 0.86);
-        _targetLookAt.set(centerX, centerY * 0.94, centerZ);
+        const elevOffset = Math.max(height * 0.14, dist * 0.2);
+        _targetCamPos.set(centerX + dist * 0.68, centerY + elevOffset, centerZ + dist * 0.86);
+        _targetLookAt.set(centerX, centerY, centerZ);
       } else if (preset === 'front') {
         _targetCamPos.set(centerX, centerY, centerZ + dist * 1.08);
-        _targetLookAt.set(centerX, centerY * 0.96, centerZ);
+        _targetLookAt.set(centerX, centerY, centerZ);
       } else if (preset === 'crown') {
         _targetCamPos.set(centerX + dist * 0.42, height * 0.72, centerZ + dist * 0.48);
         _targetLookAt.set(centerX, height * 0.65, centerZ);
@@ -692,8 +519,8 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       const camera = new THREE.PerspectiveCamera(
         42,
         container.clientWidth / Math.max(1, container.clientHeight),
-        0.1,
-        180
+        0.05,
+        200
       );
       camera.position.set(8.8, 5.4, 10.2);
       cameraRef.current = camera;
@@ -734,8 +561,8 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       controls.enableDamping = !isSoftwareGl;
       controls.dampingFactor = 0.06;
       controls.maxPolarAngle = Math.PI * 0.52;
-      controls.minDistance = 1.2;
-      controls.maxDistance = 52;
+      controls.minDistance = 0.25;
+      controls.maxDistance = 85;
       controls.target.set(0, 2.8, 0);
       controls.screenSpacePanning = true;
       controls.enablePan = true;
@@ -795,7 +622,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       gridGroup.add(ecosystemBaseHolder);
       ecosystemBaseGroupRef.current = ecosystemBaseHolder;
 
-      const grid = new THREE.GridHelper(16, 16, '#1e293b', '#172030');
+      const grid = new THREE.GridHelper(16 * METERS_PER_THREE_UNIT, 16, '#1e293b', '#172030');
       grid.position.y = 0.025;
       gridGroup.add(grid);
       gridHelperRef.current = grid;
@@ -1273,7 +1100,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
 
       clearHighlight();
 
-      if (selectedProceduralBranchId && treeGroupRef.current) {
+      if (proceduralBranchPickMode && selectedProceduralBranchId && treeGroupRef.current) {
         const nodes = (treeGroupRef.current.userData?.proceduralBranchNodes ||
           []) as ProceduralBranchNodeInfo[];
         const target = nodes.find((n) => n.nodeId === selectedProceduralBranchId);
@@ -1319,7 +1146,16 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       return () => {
         clearHighlight();
       };
-    }, [selectedProceduralBranchId, params.branchOverrides, params.seed, params.selectiveSeeds]);
+    }, [
+      proceduralBranchPickMode,
+      selectedProceduralBranchId,
+      freehandTool,
+      params.presetId,
+      params.engine,
+      params.branchOverrides,
+      params.seed,
+      params.selectiveSeeds,
+    ]);
 
     // SpeedTree Spatial Mesh Force 3D Gizmo Preview (Sphere / Dome / Box / Wall)
     useEffect(() => {
@@ -1697,6 +1533,9 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
         treeGroupRef.current = group;
         bakeCanopyAOAndColorVariation(group, { aoStrength: 0.78, colorVariation: 0.12, seed: params.seed });
         if (renderViewModeRef.current && renderViewModeRef.current !== 'standard') { applyRenderViewMode(group, renderViewModeRef.current); }
+        if (qualityRef.current.displayLayer && qualityRef.current.displayLayer !== 'all') {
+          applyDisplayLayer(group, qualityRef.current.displayLayer);
+        }
         onProceduralBranchNodesReadyRef.current?.(
           (group.userData?.proceduralBranchNodes as ProceduralBranchNodeInfo[]) || []
         );
@@ -1732,30 +1571,22 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
         const safeD = Number.isFinite(stats.crownDiameterM)
           ? stats.crownDiameterM
           : params.height * 0.7;
-        const actualH = Math.max(2.0, safeH);
-        const actualR = Math.max(1.2, safeD * 0.5);
-        if (captureModeRef.current) {
-          group.updateMatrixWorld(true);
-          const fitBox = new THREE.Box3().setFromObject(group);
-          if (!fitBox.isEmpty()) {
-            const boxSize = new THREE.Vector3();
-            const boxCenter = new THREE.Vector3();
-            fitBox.getSize(boxSize);
-            fitBox.getCenter(boxCenter);
-            treeBoundsRef.current = {
-              height: Math.max(0.8, boxSize.y),
-              radius: Math.max(0.6, Math.hypot(boxSize.x, boxSize.z) * 0.5),
-              centerY: boxCenter.y,
-              centerX: boxCenter.x,
-              centerZ: boxCenter.z,
-            };
-          } else {
-            treeBoundsRef.current = {
-              height: actualH,
-              radius: actualR,
-              centerY: actualH * 0.48,
-            };
-          }
+        const actualH = Math.max(0.35, safeH);
+        const actualR = Math.max(0.25, safeD * 0.5);
+        group.updateMatrixWorld(true);
+        const fitBox = new THREE.Box3().setFromObject(group);
+        if (!fitBox.isEmpty()) {
+          const boxSize = new THREE.Vector3();
+          const boxCenter = new THREE.Vector3();
+          fitBox.getSize(boxSize);
+          fitBox.getCenter(boxCenter);
+          treeBoundsRef.current = {
+            height: Math.max(0.25, boxSize.y),
+            radius: Math.max(0.18, Math.max(boxSize.x, boxSize.z) * 0.52),
+            centerY: boxCenter.y,
+            centerX: boxCenter.x,
+            centerZ: boxCenter.z,
+          };
         } else {
           treeBoundsRef.current = {
             height: actualH,
@@ -1764,14 +1595,15 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
           };
         }
 
+        const bNow = treeBoundsRef.current;
         if (dirLightRef.current) {
           const dl = dirLightRef.current;
           const halfExt = THREE.MathUtils.clamp(
-            Math.max(6.5, actualR * 2.1, actualH * 1.15),
-            6.5,
+            Math.max(2.4, bNow.radius * 2.2, bNow.height * 1.25),
+            2.4,
             18.0
           );
-          dl.target.position.set(0, Math.min(2.2, actualH * 0.25), 0);
+          dl.target.position.set(bNow.centerX ?? 0, Math.min(2.2, bNow.height * 0.25), bNow.centerZ ?? 0);
           dl.target.updateMatrixWorld();
           dl.shadow.camera.left = -halfExt;
           dl.shadow.camera.right = halfExt;
@@ -1783,10 +1615,39 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
           dl.shadow.needsUpdate = true;
         }
 
-        if (lastFramedPresetRef.current !== params.presetId || captureModeRef.current) {
-          const isFirstLoad = lastFramedPresetRef.current === '';
-          lastFramedPresetRef.current = params.presetId;
-          computeIdealCameraFrame('overview');
+        const prevFramed = lastFramedStateRef.current;
+        const isFirstLoad = prevFramed.presetId === '';
+        const isoNow = params.isolatedPartPreview || 'none';
+        const modeOrPresetChanged =
+          prevFramed.presetId !== params.presetId ||
+          prevFramed.isolatedMode !== isoNow ||
+          prevFramed.engine !== params.engine;
+        const prevScale = Math.max(0.25, Math.max(prevFramed.height, prevFramed.radius * 1.8));
+        const nextScale = Math.max(0.25, Math.max(bNow.height, bNow.radius * 1.8));
+        const scaleRatio = nextScale / prevScale;
+        const significantSizeChange =
+          prevFramed.height > 0 && (scaleRatio > 1.22 || scaleRatio < 1 / 1.22);
+        const significantCenterShift =
+          prevFramed.height > 0 && Math.abs(bNow.centerY - prevFramed.centerY) > nextScale * 0.25;
+
+        if (
+          captureModeRef.current ||
+          isFirstLoad ||
+          ((qualityRef.current.autoFrameCamera ?? true) &&
+            (modeOrPresetChanged || significantSizeChange || significantCenterShift))
+        ) {
+          lastFramedStateRef.current = {
+            presetId: params.presetId,
+            isolatedMode: isoNow,
+            engine: params.engine,
+            height: bNow.height,
+            radius: bNow.radius,
+            centerY: bNow.centerY,
+          };
+          computeIdealCameraFrame(
+            'overview',
+            !isFirstLoad && !captureModeRef.current && !modeOrPresetChanged
+          );
           if ((isFirstLoad || captureModeRef.current) && cameraRef.current && controlsRef.current) {
             cameraRef.current.position.copy(_targetCamPos);
             controlsRef.current.target.copy(_targetLookAt);
@@ -1943,12 +1804,16 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       if (holder.visible) {
         const h = treeBoundsRef.current.height;
         const r = treeBoundsRef.current.radius;
+        const minR =
+          paramsRef.current.isolatedPartPreview && paramsRef.current.isolatedPartPreview !== 'none'
+            ? 0.55
+            : 1.2;
         const newBase = generateEcosystemBaseGroup(
           quality.ecosystemBase || 'auto',
           paramsRef.current,
           quality,
           h,
-          Math.max(1.2, r)
+          Math.max(minR, r)
         );
         holder.add(newBase);
       }
@@ -1966,6 +1831,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       cacheVersion,
       params.presetId,
       params.engine,
+      params.isolatedPartPreview,
       params.colorTrunk,
       params.colorLeafMain,
       params.colorAccent,
@@ -3030,6 +2896,10 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
         '#' + new THREE.Color(colTrunk).offsetHSL(0.015, -0.05, 0.11).getHexString();
       const colRoot = sculptCfg?.rootColor || colTrunk;
       const barkMat = getSharedLiveBarkMaterial();
+      const makeLiveBarkMesh = (geometry: THREE.BufferGeometry) => {
+        ensureBotanicalAoUv2(geometry);
+        return new THREE.Mesh(geometry, barkMat);
+      };
 
       let sSeed = 1337;
       const fastRand = () => {
@@ -3062,7 +2932,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
           rand: fastRand,
           flareEnd: true,
         });
-        const mesh = new THREE.Mesh(tubeGeo, barkMat);
+        const mesh = makeLiveBarkMesh(tubeGeo);
         mesh.castShadow = quality.shaderQuality !== 'unlit';
         mesh.receiveShadow = quality.shaderQuality !== 'unlit';
         liveStrokeGroupRef.current.add(mesh);
@@ -3116,7 +2986,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
                 secondaryBlend: 0.2,
                 rand: fastRand,
               });
-              liveStrokeGroupRef.current.add(new THREE.Mesh(fibGeo, barkMat));
+              liveStrokeGroupRef.current.add(makeLiveBarkMesh(fibGeo));
             }
           } else if (previewRootStyle === 'stilt_arch') {
             const stCount = Math.min(12, Math.max(4, Math.round((sculptCfg?.autoRootsCount ?? 5) * 2)));
@@ -3140,7 +3010,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
                 secondaryBlend: 0.24,
                 rand: fastRand,
               });
-              liveStrokeGroupRef.current.add(new THREE.Mesh(stGeo, barkMat));
+              liveStrokeGroupRef.current.add(makeLiveBarkMesh(stGeo));
             }
           } else if (previewRootStyle === 'buttress_wood') {
             const rCount = Math.min(8, Math.max(1, Math.round(sculptCfg?.autoRootsCount ?? 5)));
@@ -3175,7 +3045,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
                 secondaryBlend: 0.24,
                 rand: fastRand,
               });
-              const rMesh = new THREE.Mesh(rootGeo, barkMat);
+              const rMesh = makeLiveBarkMesh(rootGeo);
               liveStrokeGroupRef.current.add(rMesh);
             }
           }
@@ -3201,7 +3071,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
           secondaryBlend: 0.26,
           rand: fastRand,
         });
-        const bMesh = new THREE.Mesh(bGeo, barkMat);
+        const bMesh = makeLiveBarkMesh(bGeo);
         bMesh.castShadow = quality.shaderQuality !== 'unlit';
         bMesh.receiveShadow = quality.shaderQuality !== 'unlit';
         liveStrokeGroupRef.current.add(bMesh);
@@ -3228,7 +3098,7 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
           rand: fastRand,
           flareEnd: true,
         });
-        const rMesh = new THREE.Mesh(rGeo, barkMat);
+        const rMesh = makeLiveBarkMesh(rGeo);
         liveStrokeGroupRef.current.add(rMesh);
       }
 
@@ -3998,47 +3868,14 @@ export const TreeViewport = forwardRef<TreeViewportHandle, TreeViewportProps>(
       }
     };
 
-    const handleDropCanvas = (e: React.DragEvent) => {
-      e.preventDefault();
-      const barkId = e.dataTransfer.getData('application/arborea-bark');
-      const shaderKind = e.dataTransfer.getData('application/arborea-shader-kind') || (barkId ? 'bark' : '');
-      const shaderId = barkId || e.dataTransfer.getData('application/arborea-shader-id') || e.dataTransfer.getData('text/plain');
-      if (!shaderId) return;
-
-      let hitPart: ViewportHitPart | null = null;
-      const cam = cameraRef.current;
-      const canvas = rendererRef.current?.domElement;
-      if (canvas && cam && treeGroupRef.current) {
-        const rect = canvas.getBoundingClientRect();
-        const ndc = new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          -((e.clientY - rect.top) / rect.height) * 2 + 1
-        );
-        const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera(ndc, cam);
-        const hits = raycaster.intersectObject(treeGroupRef.current, true);
-        if (hits.length > 0) {
-          const hitObj = hits[0].object;
-          const objName = (hitObj.name || '').toLowerCase();
-          if (objName.includes('root')) {
-            hitPart = 'roots';
-          } else if (
-            objName.includes('foliage') ||
-            objName.includes('leav') ||
-            objName.includes('canopy') ||
-            objName.includes('flower')
-          ) {
-            hitPart = 'canopy';
-          } else {
-            hitPart = 'trunk';
-          }
-        }
-      }
-
-      if (onDropShader) {
-        onDropShader(hitPart, shaderKind, shaderId);
-      }
-    };
+    const handleDropCanvas = (e: React.DragEvent) =>
+      handleShaderDrop(
+        e,
+        cameraRef.current,
+        rendererRef.current?.domElement ?? null,
+        treeGroupRef.current,
+        onDropShader
+      );
 
     return (
       <div

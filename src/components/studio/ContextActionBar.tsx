@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   HdriEnvironmentId,
 } from '../../types/botany';
@@ -10,9 +11,19 @@ import {
 import {
   AI_PROVIDER_META,
 } from '../../utils/aiPlantDesigner';
+import { renderReal3DThumbnail } from '../../utils/real3DThumbRenderer';
+import type { HybridGenerationResult } from '../../utils/hybridSpeciesSynthesizer';
 import type { StudioState } from '../../hooks/useStudioState';
 
 export function ContextActionBar({ studio }: { studio: StudioState }) {
+  const [hybridPanelOpen, setHybridPanelOpen] = useState(false);
+  const [hybridDonorA, setHybridDonorA] = useState('');
+  const [hybridDonorB, setHybridDonorB] = useState('random');
+  const [hybridCandidates, setHybridCandidates] = useState<HybridGenerationResult[]>([]);
+  const [hybridPreviewUrls, setHybridPreviewUrls] = useState<Record<number, string | null>>({});
+  const [hybridBatchId, setHybridBatchId] = useState(0);
+  const [activeHybridCandidateIndex, setActiveHybridCandidateIndex] = useState<number | null>(null);
+  const renderedHybridPreviewKeys = useRef(new Set<string>());
   const {
     params,
     setParams,
@@ -43,11 +54,52 @@ export function ContextActionBar({ studio }: { studio: StudioState }) {
     randomizePolychromeMottledStyle,
     applyHdriEnvironment,
     randomizeSeed,
-    generateHybridVegetation,
+    generateHybridCandidates,
+    applyHybridCandidate,
+    allCatalogSpecies,
     handleStartSculptFromScratch,
     handleConvertPresetToSculpt,
     activateSculptTool,
   } = studio;
+
+  useEffect(() => {
+    if (!hybridPanelOpen || hybridCandidates.length === 0) return;
+
+    let cancelled = false;
+    let candidateIndex = hybridCandidates.findIndex(
+      (_, index) => !renderedHybridPreviewKeys.current.has(`${hybridBatchId}_${index}`)
+    );
+    if (candidateIndex === -1) return;
+    let timer = 0;
+    const renderNextPreview = () => {
+      if (cancelled || candidateIndex >= hybridCandidates.length) return;
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        const index = candidateIndex++;
+        const candidate = hybridCandidates[index];
+        const previewParams = {
+          ...candidate.params,
+          leafDensity: Math.min(candidate.params.leafDensity, 3),
+        };
+        const preview = renderReal3DThumbnail(
+          `hybrid_preview_${hybridBatchId}_${index}`,
+          previewParams,
+          '#0a111a',
+          'full'
+        );
+        renderedHybridPreviewKeys.current.add(`${hybridBatchId}_${index}`);
+        setHybridPreviewUrls((current) => ({ ...current, [index]: preview }));
+        renderNextPreview();
+      }, candidateIndex === 0 ? 0 : 80);
+    };
+
+    renderNextPreview();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hybridBatchId, hybridCandidates, hybridPanelOpen]);
+
   return (
 <div className="pointer-events-none absolute top-2.5 left-0 right-0 flex justify-center z-25 px-3">
             <div className="pointer-events-auto flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0b1320]/90 backdrop-blur-md border border-slate-700/80 shadow-xl max-w-full overflow-x-auto studio-scroll text-[10.5px]">
@@ -63,11 +115,23 @@ export function ContextActionBar({ studio }: { studio: StudioState }) {
                   </button>
                   <button
                     type="button"
-                    onClick={generateHybridVegetation}
+                    onClick={() => {
+                      if (!hybridPanelOpen) {
+                        if (!hybridDonorA) {
+                          const currentSpecies = allCatalogSpecies.find(
+                            (species) => species.id === params.presetId
+                          );
+                          setHybridDonorA(
+                            currentSpecies?.id || allCatalogSpecies[0]?.id || ''
+                          );
+                        }
+                      }
+                      setHybridPanelOpen((open) => !open);
+                    }}
                     className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/50 font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                    title="Crear un nuevo modelo híbrido combinando rasgos de distintas especies"
+                    title="Configurar progenitores y crear propuestas de especies híbridas"
                   >
-                    🧬 Híbrido
+                    🧬 Híbrido {hybridPanelOpen ? '▴' : '▾'}
                   </button>
                   <button
                     type="button"
@@ -282,10 +346,11 @@ export function ContextActionBar({ studio }: { studio: StudioState }) {
                 <>
                   <button
                     type="button"
-                    onClick={() => viewportRef.current?.setCameraPreset('overview')}
-                    className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 font-semibold cursor-pointer whitespace-nowrap"
+                    onClick={randomizeSeed}
+                    className="px-2 py-0.5 rounded-full bg-slate-800/90 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-mono cursor-pointer whitespace-nowrap"
+                    title="Generar variación aleatoria de hoja dentro de la categoría"
                   >
-                    🎯 Encuadrar
+                    🎲 #{params.seed}
                   </button>
                   {params.customLeaf ? (
                     <>
@@ -557,7 +622,146 @@ export function ContextActionBar({ studio }: { studio: StudioState }) {
                   </button>
                 </>
               )}
+
+              <span className="text-slate-700">|</span>
+              <button
+                type="button"
+                onClick={() => viewportRef.current?.setCameraPreset('overview')}
+                className="px-2 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-200 font-semibold cursor-pointer whitespace-nowrap"
+                title="Reencuadrar automáticamente la figura 3D actual en el visor"
+              >
+                🎯 Encuadrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextAuto = !(quality.autoFrameCamera ?? true);
+                  updateQuality('autoFrameCamera', nextAuto);
+                  if (nextAuto) {
+                    viewportRef.current?.setCameraPreset('overview');
+                  }
+                  showTempNotice(
+                    nextAuto
+                      ? '🔍 Auto-Zoom automático activado (ajusta cámara al tamaño 3D)'
+                      : '🔍 Auto-Zoom automático desactivado (zoom manual)'
+                  );
+                }}
+                className={`px-2 py-0.5 rounded-full font-medium border cursor-pointer whitespace-nowrap ${
+                  quality.autoFrameCamera ?? true
+                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 font-semibold'
+                    : 'bg-[#121c2c] border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+                title="Ajustar automáticamente el zoom cuando cambia el tamaño de la figura 3D"
+              >
+                🔍 Auto {quality.autoFrameCamera ?? true ? 'ON' : 'OFF'}
+              </button>
             </div>
+            {hybridPanelOpen && activePhase === 'catalog' && (
+              <div className="pointer-events-auto absolute top-11 left-2 right-2 z-50 grid grid-cols-[12.5rem_minmax(0,1fr)] items-stretch gap-2 rounded-xl border border-indigo-400/35 bg-[#0b1320]/[0.94] p-2 text-left text-xs text-slate-200 shadow-xl shadow-black/40 backdrop-blur-xl">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex h-5 items-center justify-between">
+                    <h3 className="text-[11px] font-semibold text-indigo-100">Híbrido</h3>
+                    <button
+                      type="button"
+                      onClick={() => setHybridPanelOpen(false)}
+                      className="rounded px-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                      aria-label="Cerrar generador de híbridos"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="flex min-w-0 gap-1">
+                    <select
+                      aria-label="Progenitor A"
+                      value={hybridDonorA}
+                      onChange={(event) => setHybridDonorA(event.target.value)}
+                      className="h-6 min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 text-[10px] text-slate-100"
+                    >
+                      {allCatalogSpecies.map((species) => (
+                        <option key={species.id} value={species.id}>{species.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Progenitor B"
+                      value={hybridDonorB}
+                      onChange={(event) => setHybridDonorB(event.target.value)}
+                      className="h-6 min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 text-[10px] text-slate-100"
+                    >
+                      <option value="random">Aleatorio</option>
+                      {allCatalogSpecies.map((species) => (
+                        <option key={species.id} value={species.id}>{species.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const candidates = generateHybridCandidates({
+                        donorAId: hybridDonorA || undefined,
+                        donorBId: hybridDonorB === 'random' ? undefined : hybridDonorB,
+                        novelty: 0.55,
+                      }, 3);
+                      renderedHybridPreviewKeys.current.clear();
+                      setHybridPreviewUrls({});
+                      setHybridBatchId((batch) => batch + 1);
+                      setActiveHybridCandidateIndex(null);
+                      setHybridCandidates(candidates);
+                    }}
+                    className="h-6 rounded-md border border-indigo-400/50 bg-indigo-500/20 px-2 text-[10px] font-semibold text-indigo-100 hover:bg-indigo-500/35"
+                  >
+                    Generar 3 nuevas
+                  </button>
+                </div>
+                {hybridCandidates.length > 0 ? (
+                  <div className="grid min-w-0 grid-cols-3 gap-1.5">
+                    {hybridCandidates.map((candidate, index) => (
+                      <button
+                        key={`${candidate.hybridName}-${index}`}
+                        type="button"
+                        onClick={() => {
+                          applyHybridCandidate(candidate);
+                          setActiveHybridCandidateIndex(index);
+                        }}
+                        className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left ${
+                          activeHybridCandidateIndex === index
+                            ? 'border-emerald-400/60 bg-emerald-500/10'
+                            : 'border-slate-800 bg-slate-900/60 hover:border-indigo-400/60 hover:bg-indigo-500/10'
+                        }`}
+                      >
+                        <span className="flex h-[4.25rem] w-[4.25rem] shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#080f18] text-[9px] text-slate-500">
+                          {hybridPreviewUrls[index] ? (
+                            <img
+                              src={hybridPreviewUrls[index] || undefined}
+                              alt={`Vista previa de ${candidate.hybridName}`}
+                              className="h-full w-full object-contain"
+                            />
+                          ) : Object.prototype.hasOwnProperty.call(hybridPreviewUrls, index) ? (
+                            'Sin vista'
+                          ) : (
+                            'Preparando'
+                          )}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[10px] font-semibold text-slate-100">
+                            {candidate.hybridName}
+                            {activeHybridCandidateIndex === index && (
+                              <span className="ml-1 text-[9px] font-normal text-emerald-300">Vista</span>
+                            )}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[9px] text-slate-400">
+                            {candidate.lineageSummary}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-700/70 text-[10px] text-slate-500">
+                    Las tres miniaturas aparecerán aquí
+                  </div>
+                )}
+              </div>
+            )}
           </div>
   );
 }

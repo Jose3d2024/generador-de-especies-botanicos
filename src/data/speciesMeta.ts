@@ -115,15 +115,29 @@ export const CURATED_BARK_TYPES: BarkType[] = [
   'deep_fissured',
   'ancient_crag_oak',
   'stringybark_cedar',
+  'tule_ancient_cypress',
   'twisted_juniper_fibers',
   'smooth_beech_lichen',
   'lichen_crust_stone',
   'eucalyptus_rainbow',
   'mossy_deadwood',
   'ceiba_spiny_bark',
+  'ficus_elephant_bark',
+  'palm_ringed_bark',
+  'bamboo_culm',
+  'gnarled_olive_burl',
+  'cork_oak_quercus',
+  'dragon_scales_cycad',
+  'strangler_vine_lattice',
+  'armored_scale_bark',
+  'braided_fibrous_bark',
+  'scifi_biolum_veins',
+  'volcanic_magma_crust',
+  'pinus_rugged_scales',
 ];
 
 export const BARK_TYPE_META: Record<BarkType, { label: string; group?: string }> = {
+  ficus_elephant_bark: { label: '17. Corteza de Ficus Gigante con Pliegues Lisos', group: 'Monumentales & Ficus' },
   // 1. Abedules y Cortezas de Papel
   birch_lenticels:        { label: '1. 🌟 Abedul Blanco Níveo con Lenticelas y Liquen (Betula)', group: 'Papel & Lenticelas' },
   amber_peeling_bark:     { label: '2. 🌟 Ámbar Cobre Satinado en Rizos (Prunus serrula)', group: 'Papel & Lenticelas' },
@@ -139,6 +153,7 @@ export const BARK_TYPE_META: Record<BarkType, { label: string; group?: string }>
   deep_fissured:          { label: '8. 🌟 Fisuras Monumentales Hiper-Surcadas de Roble (Quercus)', group: 'Fisuras & Maderas' },
   ancient_crag_oak:       { label: '9. 🌟 Corcho y Crestas en Bloques Rugosos (Alcornoque)', group: 'Fisuras & Maderas' },
   stringybark_cedar:      { label: '10. 🌟 Madera de Cedro y Ciprés en Tiras Fibrilares (Thuja)', group: 'Fisuras & Maderas' },
+  tule_ancient_cypress:   { label: '10b. 🏛️ Corteza Milenaria de Ahuehuete / Árbol del Tule (Taxodium)', group: 'Fisuras & Maderas' },
   twisted_juniper_fibers: { label: '11. 🌟 Vetas Retorcidas de Sabina y Tejo Centenario (Juniperus)', group: 'Fisuras & Maderas' },
 
   // 4. Lisos, Líquenes y Exóticos
@@ -147,6 +162,17 @@ export const BARK_TYPE_META: Record<BarkType, { label: string; group?: string }>
   eucalyptus_rainbow:     { label: '14. 🌟 Eucalipto Arcoíris Multicolor (Eucalyptus deglupta)', group: 'Líquenes & Exóticos' },
   mossy_deadwood:         { label: '15. 🌟 Madera Envejecida con Musgo Briófito Terciopelo', group: 'Líquenes & Exóticos' },
   ceiba_spiny_bark:       { label: '16. 🌟 Palo Borracho con Espinas Cónicas (Ceiba speciosa)', group: 'Líquenes & Exóticos' },
+  palm_ringed_bark:       { label: '18. Anillos Fibrosos de Palmera / Cocotero', group: 'Tropicales & Cañas' },
+  pinus_rugged_scales:    { label: '28. Pino con Escamas Rocosas y Grietas Profundas', group: 'Coníferas & Pinos' },
+  bamboo_culm:            { label: '19. Caña de Bambú con Nudos Cerosos', group: 'Tropicales & Cañas' },
+  gnarled_olive_burl:     { label: '20. Olivo Centenario: Vetas Retorcidas y Nudos', group: 'Maderas Retorcidas' },
+  cork_oak_quercus:       { label: '21. Alcornoque: Placas Gruesas de Corcho', group: 'Placas & Camuflaje' },
+  dragon_scales_cycad:    { label: '22. Cícada: Escamas Superpuestas', group: 'Tropicales & Exóticas' },
+  strangler_vine_lattice: { label: '23. Ficus Estrangulador: Red de Raíces', group: 'Monumentales & Ficus' },
+  armored_scale_bark:     { label: '24. Escamas de Corcho Armadas', group: 'Placas & Camuflaje' },
+  braided_fibrous_bark:   { label: '25. Fibras Leñosas Trenzadas', group: 'Maderas Retorcidas' },
+  scifi_biolum_veins:     { label: '26. Venas Bioluminiscentes (Fantástico)', group: 'Fantásticos' },
+  volcanic_magma_crust:   { label: '27. Costra Volcánica con Fisuras de Magma (Fantástico)', group: 'Fantásticos' },
 
   // Aliases de compatibilidad con presets antiguos
   fissured:               { label: '8. 🌟 Fisuras Monumentales Hiper-Surcadas de Roble (Quercus)' },
@@ -154,22 +180,12 @@ export const BARK_TYPE_META: Record<BarkType, { label: string; group?: string }>
   birch_paper:            { label: '1. 🌟 Abedul Blanco Níveo con Lenticelas y Liquen (Betula)' },
   smooth_ash:             { label: '12. 🌟 Haya Gris Satinada con Liquen Dorado (Xanthoria)' },
   fibrous_redwood:        { label: '10. 🌟 Madera de Cedro y Ciprés en Tiras Fibrilares (Thuja)' },
-  palm_rings:             { label: 'Palmera Anillada y Fibrosa (Cocos / Phoenix)' },
-  palm_ringed_bark:       { label: 'Palmera / Cocotero Anillada y Fibrosa (Cocos / Phoenix)' },
-  bamboo_culm:            { label: '12. 🌟 Haya Gris Satinada con Liquen Dorado (Xanthoria)' },
+  palm_rings:             { label: 'Anillos Fibrosos de Palmera / Cocotero' },
   cactus_ribs:            { label: '16. 🌟 Palo Borracho con Espinas Cónicas (Ceiba speciosa)' },
-  cork_oak_quercus:       { label: '9. 🌟 Corcho y Crestas en Bloques Rugosos (Alcornoque)' },
-  gnarled_olive_burl:     { label: '11. 🌟 Vetas Retorcidas de Sabina y Tejo Centenario (Juniperus)' },
-  dragon_scales_cycad:    { label: '16. 🌟 Palo Borracho con Espinas Cónicas (Ceiba speciosa)' },
-  strangler_vine_lattice: { label: '11. 🌟 Vetas Retorcidas de Sabina y Tejo Centenario (Juniperus)' },
-  scifi_biolum_veins:     { label: '7. 🌟 Pino con Fisuras Ámbar-Naranja Vivas (Pinus sylvestris)' },
-  volcanic_magma_crust:   { label: '7. 🌟 Pino con Fisuras Ámbar-Naranja Vivas (Pinus sylvestris)' },
-  armored_scale_bark:     { label: '9. 🌟 Corcho y Crestas en Bloques Rugosos (Alcornoque)' },
-  braided_fibrous_bark:   { label: '11. 🌟 Vetas Retorcidas de Sabina y Tejo Centenario (Juniperus)' },
 };
 
 export const ENGINE_META: Record<GrowthEngine, { label: string; description: string }> = {
-  composed_custom:   { label: '✨ Gran Biblioteca Modular de Partes (IA & Estudio)', description: 'Construye cualquier planta, tronco con musgo, enredadera de raíces, planta sci-fi de globos, corona floral o árbol combinando 18 troncos, 24 copas/hojas/globos, 10 superficies/púas y 16 shaders.' },
+  composed_custom:   { label: '✨ Gran Biblioteca Modular de Partes (IA & Estudio)', description: 'Construye cualquier planta, tronco con musgo, enredadera de raíces, planta sci-fi de globos, corona floral o árbol combinando 18 troncos, 24 copas/hojas/globos, 10 superficies/púas, 29 modos de shader tonal y 29 presets de corteza.' },
   sympodial:         { label: 'Simpodial (Árbol Frondoso / Deciduo)', description: 'Bifurcación continua con dominancia apical regulable, fototropismo y perfil de copa.' },
   monopodial:        { label: 'Monopodial (Conífera / Pino / Abeto)', description: 'Eje central dominante con verticilos escalonados y ramillas aciculares laterales.' },
   weeping:           { label: 'Péndulo / Llorón (Sauce / Glicinia)', description: 'Ramas ascendentes que caen en cascadas gravitacionales flexibles.' },
@@ -185,6 +201,10 @@ export const ENGINE_META: Record<GrowthEngine, { label: string; description: str
 };
 
 export const STEM_STRUCTURE_META: Record<StemStructureType, { label: string }> = {
+  colossal_tule_buttress_mega_trunk: { label: 'Mega-Tronco Acanalado Tipo Tule' },
+  monumental_ficus_macrophylla: { label: 'Ficus Centenario Monumental con Contrafuertes' },
+  bennettitalean_branched_pillar: { label: 'Pilar Ramificado Bennettitaleano (Mesozoico)' },
+  cycadeoidea_armored_barrel: { label: 'Barril Acorazado Cycadeoidea (Mesozoico)' },
   herbaceous_curved_stalk:    { label: '1. Tallo Herbáceo Curvado + Roseta Basal (Flor / Umbela / Allium)' },
   multi_stalk_umbel_colony:   { label: '2. Colonia de Tallos Esbeltos & Domos (Hongos / Umbelas)' },
   sympodial_tree:             { label: '3. Tronco & Ramas Bifurcadas en Y (Árbol Simpodial)' },
@@ -505,10 +525,14 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   { id: 'pure_white', name: 'Blanco Puro CAD', bg: '#f8fafc', ground: '#e2e8f0' },
 ];
 
+// patched missing aquatic bases
 export const ECOSYSTEM_BASE_META: Record<
   EcosystemBaseType,
   { label: string; short: string; description: string; swatchA: string; swatchB: string }
 > = {
+  aquatic_kelp_shoal: { label: 'Banco de Algas Kelp', short: 'Kelp', description: 'Fondo marino rocoso con algas kelp.', swatchA: '#134e4a', swatchB: '#0f766e' },
+  aquatic_sand_ripples: { label: 'Arenas Marinas Onduladas', short: 'Arena Mar', description: 'Lecho arenoso marino con ondas de corriente.', swatchA: '#c2a878', swatchB: '#9a7b4f' },
+  aquatic_volcanic_reef: { label: 'Arrecife Volcánico Abisal', short: 'Volcán Mar', description: 'Basalto volcánico submarino con fauna bentónica.', swatchA: '#1f2937', swatchB: '#334155' },
   auto: {
     label: 'Automática según Especie (Integrada)',
     short: 'Auto Bioma',

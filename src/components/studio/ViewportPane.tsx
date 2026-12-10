@@ -19,7 +19,13 @@ import type { StudioState } from '../../hooks/useStudioState';
 import { PartReplacementWindow } from './PartReplacementWindow';
 import { ContextActionBar } from './ContextActionBar';
 
-export function ViewportPane({ studio }: { studio: StudioState }) {
+export function ViewportPane({
+  studio,
+  hideEmptyCanvasNotice = false,
+}: {
+  studio: StudioState;
+  hideEmptyCanvasNotice?: boolean;
+}) {
   const {
     params,
     setParams,
@@ -166,7 +172,7 @@ export function ViewportPane({ studio }: { studio: StudioState }) {
             </div>
           )}
 
-          {isCanvasBlank && (
+          {isCanvasBlank && !hideEmptyCanvasNotice && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
               <div className="pointer-events-auto bg-[#0b1320]/90 backdrop-blur-md border border-slate-700/80 rounded-xl px-4 py-3 shadow-2xl flex flex-col items-center gap-2 text-center">
                 <div className="text-xs font-semibold text-slate-200">

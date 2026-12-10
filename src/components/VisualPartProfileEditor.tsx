@@ -9,13 +9,13 @@ export interface VisualPartProfileEditorProps {
   onChange: (nextValues: number[]) => void;
 }
 
-const SVG_W = 240;
-const SVG_H = 188;
+const SVG_W = 280;
+const SVG_H = 196;
 const CENTER_X = SVG_W / 2;
-const TOP_Y = 16;
+const TOP_Y = 18;
 const BOT_Y = SVG_H - 18;
 const SPAN_Y = BOT_Y - TOP_Y;
-const MAX_HALF_W = 86;
+const MAX_HALF_W = 90;
 
 export const VisualPartProfileEditor: React.FC<VisualPartProfileEditorProps> = ({
   mode,
@@ -57,9 +57,21 @@ export const VisualPartProfileEditor: React.FC<VisualPartProfileEditorProps> = (
   const clientToSvgCoords = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
     if (!svg) return { x: CENTER_X, y: CENTER_X, t: 0.5, val: 0.5 };
-    const rect = svg.getBoundingClientRect();
-    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * SVG_W;
-    const sy = ((clientY - rect.top) / Math.max(1, rect.height)) * SVG_H;
+    const ctm = svg.getScreenCTM();
+    let sx = CENTER_X;
+    let sy = TOP_Y;
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const p = pt.matrixTransform(ctm.inverse());
+      sx = p.x;
+      sy = p.y;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      sx = ((clientX - rect.left) / Math.max(1, rect.width)) * SVG_W;
+      sy = ((clientY - rect.top) / Math.max(1, rect.height)) * SVG_H;
+    }
     const t = Math.min(1, Math.max(0, (BOT_Y - sy) / SPAN_Y));
     const halfPx = Math.abs(sx - CENTER_X);
     const rawVal = (halfPx / MAX_HALF_W) * maxVal;
@@ -272,11 +284,12 @@ export const VisualPartProfileEditor: React.FC<VisualPartProfileEditorProps> = (
           <svg
             ref={svgRef}
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            preserveAspectRatio="xMidYMid meet"
             onPointerDown={handleSvgPointerDown}
             onPointerMove={handleSvgPointerMove}
             onPointerUp={handleSvgPointerUp}
             onPointerCancel={handleSvgPointerUp}
-            className={`w-full h-44 touch-none ${
+            className={`block w-full h-44 touch-none ${
               tool === 'draw' ? 'cursor-crosshair' : 'cursor-ew-resize'
             }`}
           >

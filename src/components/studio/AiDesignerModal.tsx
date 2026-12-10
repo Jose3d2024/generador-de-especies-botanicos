@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   Upload,
   RefreshCw,
@@ -59,9 +60,14 @@ export function AiDesignerModal({ studio }: { studio: StudioState }) {
     handleCreateFromText,
     handleRunAiPlantDesign,
   } = studio;
+  useEffect(() => {
+    if (aiIdentification && (aiIdentification.confidencePct ?? 0) >= 80 && !aiIdentification.userEdited) {
+      setAiSelectedKingdom(aiIdentification.detectedKingdom ?? aiIdentification.kingdom);
+    }
+  }, [aiIdentification, setAiSelectedKingdom]);
   return (
     <>
-{aiModalOpen && (
+      {aiModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
           onClick={() => !aiLoading && setAiModalOpen(false)}

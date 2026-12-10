@@ -33,6 +33,7 @@ import {
   saveCustomElementToApp,
   saveCustomPartModule,
 } from '../../utils/aiPlantDesigner';
+import { renderIsolatedSavedPartThumbnail } from '../../utils/real3DThumbRenderer';
 import {
   cleanPartName,
 } from './shared';
@@ -128,7 +129,17 @@ export function AnatomyPartsCard({ studio }: { studio: StudioState }) {
                             };
                             const updated = saveCustomElementToApp(toSave);
                             setCustomElements(updated);
-                            const updatedModules = saveCustomPartModule(finalName, 'canopy', toSave);
+                            const thumbUrl = renderIsolatedSavedPartThumbnail('canopy', toSave, params) || undefined;
+                            const updatedModules = saveCustomPartModule(
+                              finalName,
+                              'canopy',
+                              toSave,
+                              undefined,
+                              undefined,
+                              undefined,
+                              thumbUrl,
+                              true
+                            );
                             setSavedPartModules(updatedModules);
                             setNewPartNameInput('');
                             updateParam('engine', 'composed_custom');
@@ -239,6 +250,7 @@ export function AnatomyPartsCard({ studio }: { studio: StudioState }) {
                             id: k,
                             label: cleanPartName(BARK_TYPE_META[k].label),
                           })),
+                          flower: [{ id: 'custom_flower_corolla', label: 'Flor personalizada' }],
                         };
 
                         const activeSlot = slots.find((s) => s.kind === activePartPicker);

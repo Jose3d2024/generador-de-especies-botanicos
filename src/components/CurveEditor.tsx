@@ -13,8 +13,8 @@ interface CurveEditorProps {
   height?: number;
 }
 
-const PAD_X = 12;
-const PAD_Y = 10;
+const PAD_X = 16;
+const PAD_Y = 12;
 const VB_W = 240;
 
 export const CurveEditor: React.FC<CurveEditorProps> = ({
@@ -41,6 +41,16 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
   const clientToNormalized = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
     if (!svg) return { x: 0.5, y: 0.5 };
+    const ctm = svg.getScreenCTM();
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const p = pt.matrixTransform(ctm.inverse());
+      const nx = Math.max(0, Math.min(1, (p.x - PAD_X) / plotW));
+      const ny = Math.max(0, Math.min(1, 1 - (p.y - PAD_Y) / plotH));
+      return { x: nx, y: ny };
+    }
     const rect = svg.getBoundingClientRect();
     const relX = ((clientX - rect.left) / Math.max(1, rect.width)) * VB_W;
     const relY = ((clientY - rect.top) / Math.max(1, rect.height)) * height;
@@ -125,6 +135,7 @@ export const CurveEditor: React.FC<CurveEditorProps> = ({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${VB_W} ${height}`}
+          preserveAspectRatio="xMidYMid meet"
           className="w-full block cursor-crosshair touch-none"
           style={{ height }}
           onPointerMove={handlePointerMove}

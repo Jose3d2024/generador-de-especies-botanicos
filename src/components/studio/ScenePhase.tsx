@@ -275,7 +275,7 @@ export function ScenePhase({ studio }: { studio: StudioState }) {
 
                     <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
                       <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-                        <span>Mostrar Rejilla del Suelo (Tecla G)</span>
+                        <span>Rejilla métrica del suelo (1 x 1 m, tecla G)</span>
                         <input
                           type="checkbox"
                           checked={quality.showGrid}
@@ -309,6 +309,15 @@ export function ScenePhase({ studio }: { studio: StudioState }) {
                           type="checkbox"
                           checked={quality.showDimensions}
                           onChange={(e) => updateQuality('showDimensions', e.target.checked)}
+                          className="accent-emerald-500 w-4 h-4"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                        <span>Referencia humana (1,8 m)</span>
+                        <input
+                          type="checkbox"
+                          checked={quality.showScaleRef}
+                          onChange={(e) => updateQuality('showScaleRef', e.target.checked)}
                           className="accent-emerald-500 w-4 h-4"
                         />
                       </label>

@@ -45,6 +45,7 @@ export const DEFAULT_QUALITY: QualitySettings = {
   showDimensions: false,
   showScaleRef: false,
   autoRotate: false,
+  autoFrameCamera: true,
 };
 
 export interface SliderControlProps {

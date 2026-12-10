@@ -11,6 +11,7 @@ import {
   saveCustomElementToApp,
   saveCustomPartModule,
 } from '../../utils/aiPlantDesigner';
+import { renderIsolatedSavedPartThumbnail } from '../../utils/real3DThumbRenderer';
 import {
   SliderControl,
 } from './shared';
@@ -218,7 +219,19 @@ export function AnatomyBodyCard({ studio }: { studio: StudioState }) {
                               createdAt: Date.now(),
                             };
                             setCustomElements(saveCustomElementToApp(toSave));
-                            setSavedPartModules(saveCustomPartModule(finalName, 'canopy', toSave));
+                            const thumbUrl = renderIsolatedSavedPartThumbnail('canopy', toSave, params) || undefined;
+                            setSavedPartModules(
+                              saveCustomPartModule(
+                                finalName,
+                                'canopy',
+                                toSave,
+                                undefined,
+                                undefined,
+                                undefined,
+                                thumbUrl,
+                                true
+                              )
+                            );
                             setNewPartNameInput('');
                             updateParam('engine', 'composed_custom');
                             updateParam('foliageType', 'ai_custom_element');

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   Camera,
   Download,
@@ -28,9 +29,11 @@ import {
 import {
   saveCustomElementToApp,
   saveCustomPartModule,
+  replaceSavedPartModules,
   deleteSavedPartModule,
   deleteCustomElementFromApp,
 } from '../../utils/aiPlantDesigner';
+import { renderIsolatedSavedPartThumbnail } from '../../utils/real3DThumbRenderer';
 import type { StudioState } from '../../hooks/useStudioState';
 
 export function LibraryPhase({ studio }: { studio: StudioState }) {
@@ -74,6 +77,32 @@ export function LibraryPhase({ studio }: { studio: StudioState }) {
     handleDeleteSavedModel,
     inferDefaultCustomElement,
   } = studio;
+
+  useEffect(() => {
+    const needsUpgrade = savedPartModules.some((m) => !m.isolatedThumbV2);
+    if (!needsUpgrade) return;
+    let changed = false;
+    const upgraded = savedPartModules.map((m) => {
+      if (m.isolatedThumbV2) return m;
+      const cleanShot = renderIsolatedSavedPartThumbnail(m.partType, m.element, {
+        colorTrunk: params.colorTrunk,
+        colorLeafMain: params.colorLeafMain,
+        colorLeafTip: params.colorLeafTip,
+        colorFlower: params.colorFlower,
+        colorAccent: params.colorAccent,
+        barkType: params.barkType,
+        ...(m.treeParamsPatch || {}),
+      });
+      if (!cleanShot) return { ...m, isolatedThumbV2: true };
+      changed = true;
+      return { ...m, thumbnailDataUrl: cleanShot, isolatedThumbV2: true };
+    });
+    if (changed) {
+      replaceSavedPartModules(upgraded);
+      setSavedPartModules(upgraded);
+    }
+  }, [savedPartModules]);
+
   return (
     <>
 {activePhase === 'library' && (
@@ -353,7 +382,17 @@ export function LibraryPhase({ studio }: { studio: StudioState }) {
                           };
                           const updated = saveCustomElementToApp(toSave);
                           setCustomElements(updated);
-                          const updatedModules = saveCustomPartModule(finalName, 'canopy', toSave);
+                          const thumbUrl = renderIsolatedSavedPartThumbnail('canopy', toSave, params) || undefined;
+                          const updatedModules = saveCustomPartModule(
+                            finalName,
+                            'canopy',
+                            toSave,
+                            undefined,
+                            undefined,
+                            undefined,
+                            thumbUrl,
+                            true
+                          );
                           setSavedPartModules(updatedModules);
                           setNewPartNameInput('');
                           updateParam('engine', 'composed_custom');
@@ -415,6 +454,7 @@ export function LibraryPhase({ studio }: { studio: StudioState }) {
                         basal: 'Base',
                         bark: 'Corteza',
                         shader: 'Shader',
+                        flower: 'Flor',
                       };
                       const groupsMap = new Map<string, typeof filteredUnifiedParts>();
                       for (const pItem of filteredUnifiedParts) {

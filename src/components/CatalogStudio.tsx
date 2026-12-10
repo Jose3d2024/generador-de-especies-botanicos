@@ -76,7 +76,7 @@ const CATEGORY_ICON: Record<CatalogRenderCategory, string> = {
   tonal: '🎨',
 };
 
-export function CatalogStudio() {
+export function CatalogStudio({ onClose }: { onClose?: () => void } = {}) {
   const [manifest, setManifest] = useState<PartsManifest | null>(null);
   const [loadError, setLoadError] = useState('');
   const [category, setCategory] = useState<CatalogRenderCategory>('stem');
@@ -105,15 +105,38 @@ export function CatalogStudio() {
           body.error || `No se pudo cargar el manifiesto (HTTP ${res.status}). ${body.hint || ''}`
         );
       }
-      const data = (await res.json()) as PartsManifest;
+      const [data, rendersData] = await Promise.all([
+        res.json() as Promise<PartsManifest>,
+        fetch('/api/catalog/renders', { cache: 'no-store' })
+          .then((r) => (r.ok ? (r.json() as Promise<{ files?: string[] }>) : { files: [] }))
+          .catch(() => ({ files: [] })),
+      ]);
+      const existingSet = new Set((rendersData.files || []).map((f) => f.toLowerCase()));
+      const initialStatuses: Record<string, StatusInfo> = {};
+      let alreadyOk = 0;
+      for (const p of data.parts) {
+        const fname = catalogFilename(p.category, p.id).toLowerCase();
+        if (existingSet.has(fname)) {
+          initialStatuses[`${p.category}:${p.id}`] = { status: 'saved' };
+          alreadyOk += 1;
+        }
+      }
       setManifest(data);
-      setStatuses({});
-      const first = data.parts.find((p) => p.category === 'stem') || data.parts[0];
+      setStatuses(initialStatuses);
+      const firstPending = data.parts.find((p) => !initialStatuses[`${p.category}:${p.id}`]);
+      const first = firstPending || data.parts.find((p) => p.category === 'stem') || data.parts[0];
       if (first) {
         setSelectedId(first.id);
         setCategory(first.category);
+        if (initialStatuses[`${first.category}:${first.id}`]?.status === 'saved') {
+          setPreview(`/api/catalog/render/${catalogFilename(first.category, first.id)}`);
+        } else {
+          setPreview(null);
+        }
       }
-      appendLog(`Manifiesto cargado: ${data.parts.length} piezas (${new Date(data.generatedAt).toLocaleString()}).`);
+      appendLog(
+        `Manifiesto cargado: ${data.parts.length} piezas · ${alreadyOk} OK ya renderizadas · ${data.parts.length - alreadyOk} pendientes.`
+      );
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
     }
@@ -142,6 +165,12 @@ export function CatalogStudio() {
     () => parts.find((p) => p.id === selectedId) || null,
     [parts, selectedId]
   );
+
+  const pendingParts = useMemo(
+    () => parts.filter((p) => statuses[`${p.category}:${p.id}`]?.status !== 'saved'),
+    [parts, statuses]
+  );
+  const savedTotal = parts.length - pendingParts.length;
 
   const counts = useMemo(() => {
     const out: Record<string, { total: number; saved: number; error: number }> = {};
@@ -247,12 +276,23 @@ export function CatalogStudio() {
           <div className="mt-4 rounded-lg bg-black/30 border border-rose-500/20 p-3 text-xs font-mono text-rose-100/80">
             npm.cmd run catalog:export
           </div>
-          <button
-            onClick={() => void loadManifest()}
-            className="mt-4 px-4 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-sm text-rose-100 flex items-center gap-2"
-          >
-            <RefreshCw className="w-4 h-4" /> Reintentar
-          </button>
+          <div className="mt-4 flex items-center gap-2">
+            <button
+              onClick={() => void loadManifest()}
+              className="px-4 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-sm text-rose-100 flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" /> Reintentar
+            </button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm text-slate-200 cursor-pointer"
+              >
+                ← Volver al estudio
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -271,24 +311,47 @@ export function CatalogStudio() {
             </h1>
             <p className="text-[11px] text-slate-400">
               {manifest
-                ? `${manifest.parts.length} piezas reales · 4 ángulos por hoja · 1024×1024 · docs/parts-library/renders`
+                ? `${savedTotal}/${manifest.parts.length} OK · ${pendingParts.length} pendientes · 4 ángulos (1024×1024) · docs/parts-library/renders`
                 : 'Cargando manifiesto…'}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => void loadManifest()}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex items-center gap-1.5"
+            onClick={() => void runBatch(pendingParts, `Pendientes (${pendingParts.length})`)}
+            disabled={batchRunning || pendingParts.length === 0}
+            className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-lg shadow-emerald-500/20 disabled:opacity-40"
+            title="Renderiza y guarda automáticamente solo las piezas que faltan (salta las marcadas con OK)"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Recargar manifiesto
+            {batchRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            <span>
+              {pendingParts.length === 0
+                ? '✓ Todas renderizadas (OK)'
+                : `⚡ Renderizar Pendientes (${pendingParts.length})`}
+            </span>
           </button>
-          <a
-            href="/"
-            className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs text-emerald-200"
+          <button
+            onClick={() => void loadManifest()}
+            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex items-center gap-1.5 cursor-pointer"
           >
-            Volver al estudio
-          </a>
+            <RefreshCw className="w-3.5 h-3.5" /> Recargar
+          </button>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs text-emerald-200 cursor-pointer"
+            >
+              ← Volver al estudio
+            </button>
+          ) : (
+            <a
+              href="/"
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs text-emerald-200"
+            >
+              ← Volver al estudio
+            </a>
+          )}
         </div>
       </header>
 
@@ -340,12 +403,15 @@ export function CatalogStudio() {
             </div>
             <div className="flex items-center gap-1.5">
               <button
-                onClick={() => void runBatch(filtered, `${category} (${filtered.length})`)}
+                onClick={() => {
+                  const catPending = filtered.filter((p) => statuses[`${p.category}:${p.id}`]?.status !== 'saved');
+                  void runBatch(catPending.length > 0 ? catPending : filtered, `${category} (${catPending.length || filtered.length})`);
+                }}
                 disabled={batchRunning || filtered.length === 0}
-                className="px-2 py-1 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-[10px] text-sky-200 disabled:opacity-40 flex items-center gap-1"
+                className="px-2 py-1 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-[10px] text-sky-200 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
               >
                 {batchRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                Guardar categoría
+                Pend. categoría
               </button>
               <button
                 onClick={() => void runBatch(parts, 'Todas las piezas')}
@@ -392,7 +458,11 @@ export function CatalogStudio() {
                   key={key}
                   onClick={() => {
                     setSelectedId(part.id);
-                    setPreview(null);
+                    if (st === 'saved') {
+                      setPreview(`/api/catalog/render/${catalogFilename(part.category, part.id)}?t=${Date.now()}`);
+                    } else {
+                      setPreview(null);
+                    }
                   }}
                   className={`w-full text-left rounded-lg border px-2.5 py-2 transition-colors ${
                     active
@@ -405,12 +475,19 @@ export function CatalogStudio() {
                       {part.label || part.id}
                     </span>
                     {st === 'saved' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-bold text-emerald-300 shrink-0">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        OK
+                      </span>
                     ) : st === 'error' ? (
                       <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                     ) : st === 'rendering' || st === 'saving' ? (
                       <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin shrink-0" />
-                    ) : null}
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-[9px] font-medium text-amber-300 shrink-0">
+                        Pendiente
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] font-mono text-emerald-300/80 truncate">
                     {part.id}
